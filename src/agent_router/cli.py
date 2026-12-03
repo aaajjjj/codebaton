@@ -38,6 +38,21 @@ from agent_router.launcher import (
     next_agent,
     session_prompt,
 )
+from agent_router.local_models import (
+    RECOMMENDED_MODEL,
+    Assessment,
+    ModelEstimate,
+    agent_variant_name,
+    assess,
+    free_memory_gb,
+    load_estimate,
+    modelfile,
+    registry_estimate,
+    rough_estimate,
+    save_estimate,
+    set_router_model,
+    total_memory_gb,
+)
 from agent_router.plugins.base import RunContext, Task
 from agent_router.plugins.registry import (
     PluginError,
@@ -296,6 +311,11 @@ def start(
         )
         via_codex = name == "ollama" and shutil.which("codex") is not None
         if name == "ollama":
+            local = (config.ollama.model if config.ollama else None) or (
+                ollama.models[0] if ollama.models else ""
+            )
+            if not _memory_check(local, ollama_models_gb().get(local)):
+                raise typer.Exit(0)
             save_session(
                 root,
                 SessionState(
@@ -408,6 +428,135 @@ def use(
         )
         raise typer.Exit(2)
     start(task=task, agent=AGENT_ALIASES[agent.lower()], model=model, repo=repo)
+
+
+def ollama_models_gb() -> dict[str, float]:
+    """Installed Ollama models and their sizes in GB, from `ollama list`."""
+    try:
+        out = subprocess.run(
+            ["ollama", "list"], capture_output=True, text=True, timeout=10, check=False
+        ).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return {}
+    sizes: dict[str, float] = {}
+    for line in out.splitlines()[1:]:
+        parts = line.split()
+        if len(parts) >= 4:
+            try:
+                value = float(parts[2])
+            except ValueError:
+                continue
+            sizes[parts[0]] = value / 1000 if parts[3].upper() == "MB" else value
+    return sizes
+
+
+def _show_assessment(title: str, estimate: ModelEstimate, verdict: Assessment) -> None:
+    color = {"ok": typer.colors.GREEN, "tight": typer.colors.YELLOW, "too_big": typer.colors.RED}[
+        verdict.level
+    ]
+    how = "" if estimate.exact else " (rough estimate)"
+    typer.echo(f"\n{title}")
+    typer.echo(f"  model:            {estimate.name}")
+    if estimate.download_gb:
+        typer.echo(f"  download size:    {estimate.download_gb:.1f} GB")
+    typer.echo(
+        f"  memory needed:    ~{verdict.need_gb:.1f} GB while running{how} "
+        f"({estimate.context // 1024}K context for Codex)"
+    )
+    free = f"{verdict.free_gb:.1f} GB" if verdict.free_gb is not None else "unknown"
+    typer.echo(f"  your Mac:         {verdict.total_gb:.0f} GB total, {free} free right now")
+    label = {
+        "ok": "fits comfortably",
+        "tight": "tight: close other apps first",
+        "too_big": "too big: your Mac may freeze",
+    }[verdict.level]
+    typer.secho(f"  verdict:          {label}", fg=color, bold=True)
+
+
+def _memory_check(local_name: str, size_gb: float | None) -> bool:
+    """Before loading a local model: show the memory picture and ask unless it clearly fits."""
+    estimate = load_estimate(local_name) or (
+        rough_estimate(local_name, size_gb) if size_gb else None
+    )
+    if estimate is None:
+        return True
+    verdict = assess(estimate.need_gb, total_memory_gb(), free_memory_gb())
+    if verdict.level == "ok":
+        typer.secho(f"Memory check: {verdict.summary()}", fg=typer.colors.GREEN)
+        return True
+    _show_assessment("Memory check before loading the local model", estimate, verdict)
+    return typer.confirm("Load it anyway?", default=False)
+
+
+@app.command("install-model")
+def install_model(
+    name: Annotated[
+        str, typer.Argument(help=f"Ollama model to install (default {RECOMMENDED_MODEL}).")
+    ] = RECOMMENDED_MODEL,
+    repo: RepoOpt = None,
+) -> None:
+    """Install a local model safely: shows download size and memory needed, then asks."""
+    if shutil.which("ollama") is None:
+        typer.secho(
+            "Ollama is not installed. Install it with: brew install ollama && "
+            "brew services start ollama",
+            fg=typer.colors.RED,
+            err=True,
+        )
+        raise typer.Exit(2)
+    typer.echo(f"Checking {name} in the Ollama library (nothing is downloaded yet)...")
+    try:
+        estimate = registry_estimate(name)
+    except Exception as exc:
+        typer.secho(f"Could not look up {name}: {exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(2) from exc
+    if estimate.max_context is not None and estimate.max_context < estimate.context:
+        typer.secho(
+            f"{name} supports at most {estimate.max_context:,} tokens of context, but Codex "
+            f"needs about {estimate.context:,}. It would not work as a coding agent here. "
+            f"Try {RECOMMENDED_MODEL}.",
+            fg=typer.colors.RED,
+            err=True,
+        )
+        raise typer.Exit(2)
+    verdict = assess(estimate.need_gb, total_memory_gb(), free_memory_gb())
+    _show_assessment("Before installing", estimate, verdict)
+    if not typer.confirm(
+        f"\nDownload {name} ({estimate.download_gb:.1f} GB) now?",
+        default=verdict.level != "too_big",
+    ):
+        typer.echo("Nothing was downloaded.")
+        raise typer.Exit(0)
+
+    if subprocess.run(["ollama", "pull", name], check=False).returncode != 0:
+        typer.secho(
+            "Download failed; run the command again to resume.", fg=typer.colors.RED, err=True
+        )
+        raise typer.Exit(1)
+    variant = agent_variant_name(name)
+    root = _repo(repo)
+    state = root / STATE_DIR
+    state.mkdir(parents=True, exist_ok=True)
+    spec = state / "Modelfile.agent"
+    spec.write_text(modelfile(name, estimate.context), encoding="utf-8")
+    created = subprocess.run(
+        ["ollama", "create", variant, "-f", str(spec)], capture_output=True, text=True, check=False
+    )
+    if created.returncode != 0:
+        typer.secho(
+            f"Could not create {variant}: {created.stderr[-300:]}", fg=typer.colors.RED, err=True
+        )
+        raise typer.Exit(1)
+    save_estimate(variant, estimate)
+    save_estimate(name, estimate)
+    if (root / ROUTER_FILE).exists():
+        set_router_model(root / ROUTER_FILE, variant)
+        typer.echo(f"router.yaml now uses {variant} for Ollama.")
+    typer.secho(
+        f"\nInstalled. Try it with: agent-router use ollama   ({variant}: "
+        f"{name} with a {estimate.context // 1024}K context, no extra disk)",
+        fg=typer.colors.GREEN,
+    )
 
 
 @app.command("help")

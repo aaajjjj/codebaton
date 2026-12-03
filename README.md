@@ -122,6 +122,7 @@ Inside the session, the agent's own `/model` works as usual.
 |---|---|
 | `agent-router status [--refresh]` | Usage vs thresholds; `--refresh` makes one tiny Claude call for fresh numbers |
 | `agent-router init` | One-time setup in a repo |
+| `agent-router install-model [name]` | Install a local Ollama model safely: shows download size and memory needed, asks first (default `qwen3:4b`) |
 | `agent-router run "<task>"` | One task, unattended (scripts, overnight), with automatic model tiers and failover |
 
 **Model tiers for `run`.** Rules first: `--model` wins; then anything matching

@@ -107,10 +107,10 @@ def build_menu(
         if not ollama.installed:
             label, ok = "ollama       [not installed: 'ollama' not on PATH]", False
         elif model is None:
-            label, ok = "ollama       [no local models: run 'ollama pull <model>']", False
+            label, ok = "ollama       [no local model yet: run 'agent-router install-model']", False
         elif not _downloaded(model, ollama.models):
             label, ok = (
-                f"ollama       [{model} not downloaded yet: run 'ollama pull {model}']",
+                f"ollama       [{model} not installed: run 'agent-router install-model']",
                 False,
             )
         elif which("codex") is not None:

@@ -74,7 +74,7 @@ def test_menu_rate_limited_and_ollama_without_models() -> None:
         which=everything,
     )
     assert "rate-limited" in menu[0].label
-    assert not menu[1].available and "ollama pull" in menu[1].label
+    assert not menu[1].available and "agent-router install-model" in menu[1].label
 
 
 def test_next_agent_skips_current_over_threshold_and_missing() -> None:
@@ -174,7 +174,7 @@ def test_ollama_model_not_downloaded_is_unavailable() -> None:
         OllamaInfo(True, ["qwen3:8b"]),
         which=everything,
     )
-    assert not menu[0].available and "ollama pull gpt-oss:20b" in menu[0].label
+    assert not menu[0].available and "gpt-oss:20b not installed" in menu[0].label
     ok = build_menu(
         [],
         cfg(ollama=OllamaConfig(model="llama3.1")),

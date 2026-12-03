@@ -252,3 +252,22 @@ Qwen3 8B cannot be used with Codex (its 40,960-token maximum context is smaller 
 only. A lighter agent harness with a smaller prompt (e.g. OpenCode) is the way to make
 small local models usable, and is planned for later.
 
+**D-039 Memory safety for local models; qwen3:4b as the local fallback.** The Mac froze
+(forced restart, macOS "button reset" record, no kernel panic) when gpt-oss-20b loaded: ~14 GB
+resident on an 18 GB machine plus a llama.cpp prompt cache allowed up to 8 GB. Not malware:
+Ollama came from Homebrew core as a checksum-verified bottle, and the model from the official
+Ollama registry is a GGUF data file. Changes:
+- gpt-oss models removed.
+- `agent-router install-model [name]` (default `qwen3:4b`) estimates running memory before any
+  download: it reads the model's GGUF header from the registry (first ~16 MB only) to get
+  layers, KV heads and key/value sizes, computes the 64K-context KV cache (q8_0), adds weights
+  and 1 GB overhead, and compares with total and currently free memory (`sysctl hw.memsize`,
+  `vm_stat`). Verdicts: ok (at most half the machine and free now), tight, too_big (> 75%,
+  where the prompt defaults to No). Models whose max context is below Codex's ~64K need are
+  refused. After the download it creates a 64K-context variant (`<name>-agent`, same weights)
+  and points router.yaml at it.
+- Opening Ollama runs the same check first, from the saved estimate.
+- Measured choices: qwen3:4b = Qwen3 4B Thinking 2507, 2.5 GB, 262,144-token max context, tool
+  support, ~8.6 GB running at 64K. qwen3:8b (40,960) and qwen2.5-coder:7b (32,768) cannot hold
+  Codex's prompt. gpt-oss-20b estimates 16.5 GB (too_big), consistent with the freeze.
+
