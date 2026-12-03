@@ -89,7 +89,7 @@ class RouterConfig(_Strict):
     allow_web: bool = False  # Claude WebFetch/WebSearch; Codex live web search + network
     allow_push: bool = False  # let agents run `git push`
     allow_all_commands: bool = False  # Claude may run any shell command, not just the list
-    # Chat: this many points before a provider's cap, ask it to write a full handoff.
+    # This many points before a threshold, the agent is asked once for a full handoff.
     warn_margin_percent: float = Field(default=5, ge=0, le=50)
     ollama: OllamaConfig | None = None
 

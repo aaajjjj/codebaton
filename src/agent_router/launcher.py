@@ -1,19 +1,27 @@
-"""Interactive launcher: show each agent's budget, let the user pick, open the real CLI.
+"""Open the real agent CLI with routing attached (the default ``agent-router`` command).
 
-Unlike ``run`` (headless, one task), this hands the terminal to the agent's own
-interactive CLI, so every native feature (slash commands, /model, plan mode, MCP, ...)
-is available. The router only adds context: the agent is told to read AGENTS.md and
-HANDOFF.md first and to update them before the session ends.
+The router never sits between you and the agent: it shows usage, picks (or lets you pick)
+an agent, then hands the terminal to that agent's own interactive CLI, so every native
+feature works at native speed. Routing comes from hooks added for that session only:
 
-Verified interactive usage: ``claude [options] [prompt]`` (Claude Code 2.1.334) and
-``codex [OPTIONS] [PROMPT]`` with ``--search`` for live web search (codex 0.173.0).
-``ollama run <model>`` is a plain chat: it has no file or shell tools.
+- Claude Code: ``claude --settings <json>`` adds a ``statusLine`` (live usage vs threshold)
+  and a ``Stop`` hook (checkpoint, handoff request, threshold warning). ``--append-system-prompt``
+  points Claude at AGENTS.md / HANDOFF.md, which Codex reads natively. Verified flags:
+  ``--settings <file-or-json>``, ``--append-system-prompt``, ``--model``, ``[prompt]``
+  (Claude Code 2.1.334). The user's own settings files are not modified.
+- Codex: ``-c notify=[...]`` runs our hook after every turn (``notify`` must be a list;
+  verified with codex 0.173.0), plus ``-C``, ``-m``, ``-c model_reasoning_effort``,
+  ``--search`` and ``[PROMPT]``.
+- Ollama: ``ollama run <model>``, a plain chat (no file tools, no hooks).
 """
 
 from __future__ import annotations
 
+import json
+import shlex
 import shutil
 import subprocess
+import sys
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -22,6 +30,14 @@ from agent_router.config import RouterConfig
 from agent_router.core.budget import ProviderUsage
 
 INTERACTIVE_BINARIES = {"claude_code": "claude", "codex": "codex"}
+
+CLAUDE_CONVENTIONS = (
+    "This repository uses shared notes for a multi-agent workflow (managed by agent-router): "
+    "AGENTS.md holds the goal and conventions, HANDOFF.md the current state (Goal, Done, Next, "
+    "Open questions). Read them before substantial work. After work that changes files, update "
+    "HANDOFF.md's Done/Next in a line or two; plain questions need no update. Do not make git "
+    "commits yourself: agent-router saves a checkpoint after every reply."
+)
 
 
 @dataclass(frozen=True)
@@ -58,8 +74,10 @@ def build_menu(
     config: RouterConfig,
     ollama: OllamaInfo,
     which: Callable[[str], str | None] | None = None,
+    exclude: set[str] | None = None,
 ) -> list[MenuOption]:
     which = which or shutil.which
+    exclude = exclude or set()
     options: list[MenuOption] = []
     recommended_set = False
     for u in usages:
@@ -68,68 +86,116 @@ def build_menu(
         if u.exhausted:
             state = "rate-limited"
         elif u.under_cap:
-            state = "under cap"
+            state = "under threshold"
         else:
-            state = "over cap"
+            state = "over threshold"
         label = (
-            f"Use {u.name:<12} (current {u.percent:.0f}% usage / {u.cap_percent:.0f}% "
-            f"threshold, {state}, via {u.source})"
+            f"{u.name:<12} {u.percent:5.1f}% used / {u.cap_percent:.0f}% threshold, {state}"
+            f"  [{u.note}]"
         )
         if not installed:
             label += f"  [not installed: '{binary}' not on PATH]"
-        recommend = installed and u.under_cap and not recommended_set
+        recommend = installed and u.under_cap and not recommended_set and u.name not in exclude
         recommended_set = recommended_set or recommend
         options.append(MenuOption(u.name, label, installed, recommend))
     if config.ollama is not None and config.ollama.enabled:
         model = config.ollama.model or (ollama.models[0] if ollama.models else None)
         if not ollama.installed:
-            label, ok = "Use ollama       [not installed: 'ollama' not on PATH]", False
+            label, ok = "ollama       [not installed: 'ollama' not on PATH]", False
         elif model is None:
-            label, ok = "Use ollama       [no local models: run 'ollama pull <model>']", False
+            label, ok = "ollama       [no local models: run 'ollama pull <model>']", False
         else:
-            label, ok = (
-                f"Use ollama       (local model {model}, free; chat only, no file tools)",
-                True,
-            )
+            label, ok = f"ollama       local model {model}, free (chat only, no file tools)", True
         recommend = ok and not recommended_set
         options.append(MenuOption("ollama", label, ok, recommend))
     return options
 
 
-def session_prompt(repo: Path, task: str | None) -> str:
-    has_memory = (repo / "HANDOFF.md").exists() or (repo / "AGENTS.md").exists()
-    parts = []
-    if has_memory:
-        parts.append(
-            "First read AGENTS.md and HANDOFF.md in this repo for the goal and the current "
-            "state left by the previous agent."
+def next_agent(
+    usages: list[ProviderUsage],
+    current: str,
+    which: Callable[[str], str | None] | None = None,
+) -> str | None:
+    """First other installed agent under its threshold, in router.yaml order."""
+    which = which or shutil.which
+    for u in usages:
+        if u.name == current or not u.under_cap:
+            continue
+        if which(INTERACTIVE_BINARIES.get(u.name, u.name)) is not None:
+            return u.name
+    return None
+
+
+def session_prompt(task: str | None, takeover_from: str | None) -> str:
+    """First message for a session. Empty for a fresh start, so the CLI opens instantly."""
+    if takeover_from:
+        text = (
+            f"You are taking over this project from {takeover_from}, which reached its usage "
+            "threshold. Read HANDOFF.md (and AGENTS.md if present) and continue where it left "
+            "off. Start with a two-line summary of where things stand."
         )
-    if task:
-        parts.append(f"Task: {task}")
-    elif has_memory:
-        parts.append("Then summarise where things stand in 3 bullets and wait for me.")
-    if has_memory:
-        parts.append(
-            "Before we finish, rewrite HANDOFF.md (Goal, Done, Next, Open questions) and "
-            "append one line to decisions.log."
-        )
-    return " ".join(parts)
+        return f"{text} Then: {task}" if task else text
+    return task or ""
+
+
+def hook_command(python: str, *args: str) -> str:
+    return " ".join(shlex.quote(a) for a in [python, "-m", "agent_router.hooks", *args])
+
+
+def claude_settings(repo: Path, python: str) -> dict[str, object]:
+    return {
+        "statusLine": {"type": "command", "command": hook_command(python, "statusline", str(repo))},
+        "hooks": {
+            "Stop": [
+                {
+                    "hooks": [
+                        {
+                            "type": "command",
+                            "command": hook_command(python, "claude-stop", str(repo)),
+                        }
+                    ]
+                }
+            ]
+        },
+    }
 
 
 def launch_argv(
-    key: str, prompt: str, config: RouterConfig, ollama: OllamaInfo, repo: Path
+    key: str,
+    prompt: str,
+    config: RouterConfig,
+    ollama: OllamaInfo,
+    repo: Path,
+    *,
+    model: str = "",
+    reasoning_effort: str | None = None,
+    python: str = sys.executable,
 ) -> list[str]:
     if key == "claude_code":
-        return ["claude", prompt] if prompt else ["claude"]
+        argv = [
+            "claude",
+            "--settings",
+            json.dumps(claude_settings(repo, python)),
+            "--append-system-prompt",
+            CLAUDE_CONVENTIONS,
+        ]
+        if model:
+            argv += ["--model", model]
+        return [*argv, prompt] if prompt else argv
     if key == "codex":
         argv = ["codex", "-C", str(repo)]
         if config.allow_web:
             argv.append("--search")
+        if model:
+            argv += ["-m", model]
+        if reasoning_effort:
+            argv += ["-c", f'model_reasoning_effort="{reasoning_effort}"']
+        notify = [python, "-m", "agent_router.hooks", "codex-notify", str(repo)]
+        argv += ["-c", f"notify={json.dumps(notify)}"]  # a JSON string list is valid TOML
         return [*argv, prompt] if prompt else argv
     if key == "ollama":
-        model = (config.ollama.model if config.ollama else None) or (
+        chosen = (config.ollama.model if config.ollama else None) or (
             ollama.models[0] if ollama.models else ""
         )
-        # ollama run takes no system context from files; the user chats directly.
-        return ["ollama", "run", model]
+        return ["ollama", "run", chosen]
     raise ValueError(f"no interactive launcher for '{key}'")

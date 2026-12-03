@@ -6,7 +6,6 @@ from pathlib import Path
 from agent_router.plugins.base import ExecResult, RunContext, RunStatus, Task, UsageWindow
 from agent_router.plugins.providers.claude_code import ClaudeCodeAdapter
 from agent_router.plugins.providers.codex import CodexAdapter
-from agent_router.plugins.providers.ollama import OllamaAdapter
 from tests.conftest import FakeExecutor, claude_rate_limited, claude_stream
 
 
@@ -144,15 +143,3 @@ def test_codex_rate_limit_events(tmp_path: Path) -> None:
     assert CodexAdapter(ex).run(Task("t", tmp_path), ctx()).status is RunStatus.RATE_LIMITED
     ex = FakeExecutor({"codex": answer(ExecResult(1, "", "You've hit your usage limit."))})
     assert CodexAdapter(ex).run(Task("t", tmp_path), ctx()).status is RunStatus.RATE_LIMITED
-
-
-# --- Ollama --------------------------------------------------------------------------------
-
-
-def test_ollama_chat(tmp_path: Path) -> None:
-    ex = FakeExecutor({"ollama": answer(ExecResult(0, " hello \n", ""))})
-    result = OllamaAdapter(ex, "llama3.1").run(Task("t", tmp_path), ctx(model=""))
-    assert ex.calls[0][0] == ["ollama", "run", "llama3.1"]
-    assert result.status is RunStatus.OK and result.output == "hello"
-    ex = FakeExecutor({"ollama": answer(ExecResult(1, "", "model not found"))})
-    assert OllamaAdapter(ex, "x").run(Task("t", tmp_path), ctx()).status is RunStatus.ERROR

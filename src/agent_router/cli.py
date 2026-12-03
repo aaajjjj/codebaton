@@ -1,8 +1,7 @@
-"""agent-router CLI: chat (default), start, init, run, status."""
+"""agent-router CLI: start (default: open an agent with routing), init, run, status."""
 
 from __future__ import annotations
 
-import contextlib
 import subprocess
 from pathlib import Path
 from typing import Annotated
@@ -14,6 +13,7 @@ from agent_router.config import (
     MODEL_ROUTING_FILE,
     ROUTER_FILE,
     STATE_DIR,
+    TIER_ORDER,
     ConfigError,
     RouterConfig,
     default_model_routing,
@@ -21,17 +21,23 @@ from agent_router.config import (
     load_router_config,
 )
 from agent_router.core.audit import AuditLog
-from agent_router.core.budget import BudgetManager
-from agent_router.core.chat import ChatSession
+from agent_router.core.budget import BudgetManager, ProviderUsage
 from agent_router.core.handoff import HandoffStore
-from agent_router.core.model_routing import HaikuClassifier
-from agent_router.core.policy import needs_session_approval, terminal_confirm
+from agent_router.core.model_routing import HaikuClassifier, native_model
+from agent_router.core.policy import terminal_confirm
 from agent_router.core.router import Orchestrator, select_provider
 from agent_router.core.usage_cache import UsageCache
 from agent_router.discovery import codex_tiers, discover_codex_models
-from agent_router.launcher import build_menu, detect_ollama, launch_argv, session_prompt
+from agent_router.hooks import SessionState, save_session
+from agent_router.launcher import (
+    MenuOption,
+    build_menu,
+    detect_ollama,
+    launch_argv,
+    next_agent,
+    session_prompt,
+)
 from agent_router.plugins.base import RunContext, Task
-from agent_router.plugins.providers.ollama import OllamaAdapter
 from agent_router.plugins.registry import (
     PluginError,
     make_adapter,
@@ -41,7 +47,7 @@ from agent_router.plugins.registry import (
 
 app = typer.Typer(
     add_completion=False,
-    help="Route coding tasks across agents by usage budget. With no command: start.",
+    help="Open Claude Code / Codex with usage routing. With no command: start.",
 )
 
 ROUTER_TEMPLATE = """\
@@ -57,8 +63,9 @@ executor: local
 allow_web: true       # agents may browse / search the web
 allow_push: true      # agents may run `git push`
 allow_all_commands: true  # agents may run any shell command (npm, python, ...)
-warn_margin_percent: 5    # this close to a threshold, the agent writes a full handoff
-ollama:               # local models; shown in `agent-router start` (chat only in v0)
+warn_margin_percent: 5    # this close to a threshold, the agent is asked for a full handoff
+git_checkpoint: true      # commit a checkpoint after every agent reply
+ollama:               # local models, shown in the agent menu (chat only in v0)
   enabled: true
   # model: llama3.1   # default: first model from `ollama list`
 # gates: ["uv run pytest -q"]   # optional checks after each task; failure retries one tier up
@@ -89,172 +96,239 @@ RepoOpt = Annotated[Path | None, typer.Option("--repo", help="Repository (defaul
 
 @app.callback(invoke_without_command=True)
 def _default(ctx: typer.Context) -> None:
-    """Bare `agent-router` opens the chat."""
+    """Bare `agent-router` opens an agent session (same as `agent-router start`)."""
     if ctx.invoked_subcommand is None:
-        chat(repo=None)
+        start(task=None, agent=None, model=None, repo=None)
 
 
-def _say_progress(line: str) -> None:
-    typer.secho(f"  · {line}", fg=typer.colors.BRIGHT_BLACK)
-
-
-def _say_notice(text: str) -> None:
-    typer.secho(f"» {text}", fg=typer.colors.YELLOW)
-
-
-@app.command()
-def chat(repo: RepoOpt = None) -> None:
-    """Chat with your agents. Switches agent automatically when one reaches its threshold."""
-    root = _repo(repo)
-    config = _load(root)
-    try:
-        routing = load_model_routing(root / MODEL_ROUTING_FILE)
-        executor = make_executor(config.executor)
-        adapters = {p.name: make_adapter(p, executor) for p in config.providers}
-        budget = _budget(root, config)
-    except (ConfigError, PluginError) as exc:
-        typer.secho(str(exc), fg=typer.colors.RED, err=True)
-        raise typer.Exit(2) from exc
-
-    fallback, fallback_model = None, ""
-    if config.ollama is not None and config.ollama.enabled:
-        info = detect_ollama()
-        fallback_model = config.ollama.model or (info.models[0] if info.models else "")
-        if info.installed and fallback_model:
-            fallback = OllamaAdapter(executor, fallback_model)
-
-    audit = AuditLog(root / STATE_DIR / "audit.jsonl")
-    session = ChatSession(
-        root,
-        config,
-        routing,
-        budget,
-        adapters,
-        audit,
-        terminal_confirm,
-        fallback=fallback,
-        fallback_model=fallback_model,
-        classifier=HaikuClassifier(executor, root),
-        on_progress=_say_progress,
-        on_notice=_say_notice,
-    )
-
-    typer.secho("agent-router chat", bold=True)
-    typer.echo(session.status_text())
-    if fallback:
-        typer.echo(f"  ollama       fallback ready ({fallback_model}, chat only)")
-    typer.echo("Type your message, or /help for commands. /quit to exit.\n")
-    if needs_session_approval(config.profile):
-        approved = terminal_confirm(
-            f"Let agents edit files and run commands in {root.name} for this session?"
+def _print_usage(usages: list[ProviderUsage]) -> None:
+    typer.secho("agent-router", bold=True)
+    for u in usages:
+        flag = "rate-limited" if u.exhausted else ("ok" if u.under_cap else "over threshold")
+        color = typer.colors.GREEN if u.under_cap else typer.colors.YELLOW
+        typer.secho(
+            f"  {u.name:<12} {u.percent:5.1f}% used / {u.cap_percent:.0f}% threshold  "
+            f"{flag:<15} [{u.note}]",
+            fg=color,
         )
-        audit.record("approval", scope="session", approved=approved)
-        if not approved:
-            typer.echo("Not approved; exiting.")
-            raise typer.Exit(0)
-
-    with contextlib.suppress(ImportError):  # not available on every platform
-        import readline  # noqa: F401 - arrow keys and history for input()
-    while True:
-        try:
-            line = input("you> ").strip()
-        except (EOFError, KeyboardInterrupt):
-            typer.echo()
-            break
-        if not line:
-            continue
-        if line in {"/quit", "/exit", "/q"}:
-            break
-        shown = session.command(line)
-        if shown is not None:
-            typer.echo(shown)
-            continue
-        try:
-            reply = session.send(line)
-        except KeyboardInterrupt:
-            typer.secho("\n(interrupted)", fg=typer.colors.YELLOW)
-            continue
-        label = reply.provider or "router"
-        if reply.model:
-            label += f" · {reply.model}"
-        if reply.tier and reply.provider != "ollama":
-            label += f" ({reply.tier})"
-        color = typer.colors.CYAN if reply.status == "ok" else typer.colors.RED
-        typer.secho(f"[{label}]", fg=color, bold=True)
-        typer.echo(reply.text.strip() + "\n")
-    typer.echo("Bye. Your progress is in HANDOFF.md and git log.")
+    typer.echo()
 
 
-@app.command()
-def start(
-    task: Annotated[
-        str | None, typer.Argument(help="Optional first task to hand the agent.")
-    ] = None,
-    repo: RepoOpt = None,
-) -> None:
-    """Pick an agent from a menu (with live budgets) and open its own interactive CLI."""
-    root = _repo(repo)
-    config = _load(root)
-    try:
-        usages = _budget(root, config).all_usage()
-    except PluginError as exc:
-        typer.secho(str(exc), fg=typer.colors.RED, err=True)
-        raise typer.Exit(2) from exc
-    ollama = detect_ollama()
-    options = build_menu(usages, config, ollama)
+def _choose(options: list[MenuOption]) -> MenuOption:
     default = next((i for i, o in enumerate(options, 1) if o.recommended), None)
-
-    typer.echo("Which agent do you want to use?\n")
+    typer.echo("Which agent?")
     for i, option in enumerate(options, 1):
         mark = "  <- recommended" if option.recommended else ""
         color = None if option.available else typer.colors.BRIGHT_BLACK
         typer.secho(f"  {i}) {option.label}{mark}", fg=color)
-    typer.echo("  q) quit\n")
-
+    typer.echo("  q) quit")
     while True:
-        raw = typer.prompt("Choose", default=str(default) if default else "q")
+        raw = typer.prompt("Choose (Enter = recommended)", default=str(default) if default else "q")
         if raw.strip().lower() in {"q", "quit"}:
             raise typer.Exit(0)
         if raw.isdigit() and 1 <= int(raw) <= len(options):
             choice = options[int(raw) - 1]
             if choice.available:
-                break
+                return choice
             typer.secho("That one is not available (see the note next to it).", fg="yellow")
         else:
             typer.secho(f"Type a number from 1 to {len(options)}, or q.", fg="yellow")
 
-    over_cap = next((u for u in usages if u.name == choice.key and not u.under_cap), None)
-    if over_cap and not typer.confirm(
-        f"{choice.key} is over its threshold ({over_cap.percent:.0f}% / "
-        f"{over_cap.cap_percent:.0f}%). Use it anyway?",
-        default=False,
-    ):
-        raise typer.Exit(0)
 
-    prompt = session_prompt(root, task) if choice.key != "ollama" else ""
-    argv = launch_argv(choice.key, prompt, config, ollama, root)
-    audit = AuditLog(root / STATE_DIR / "audit.jsonl")
-    audit.record("interactive_session", provider=choice.key, argv=argv[:-1] if prompt else argv)
-    if choice.key in {p.name for p in config.providers}:
-        _budget(root, config).record_run(choice.key)
-    store = HandoffStore(root)
-    before = store.snapshot()
+def _session_summary(store: HandoffStore, start_sha: str | None) -> list[str]:
+    """Files changed since the session started (from git, no tokens)."""
+    if not start_sha:
+        return []
+    out = (
+        subprocess.run(
+            ["git", "diff", "--stat", "--stat-width=80", f"{start_sha}..HEAD"],
+            cwd=store.repo,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        .stdout.strip()
+        .splitlines()
+    )
+    return out[:-1][:15] if len(out) > 1 else []
 
-    typer.secho(f"\nStarting {argv[0]}... (exit it normally to come back here)\n", fg="green")
+
+def _run_agent(argv: list[str], cwd: Path) -> int:
+    """Hand the terminal to the agent's own CLI and wait until the user exits it."""
+    return subprocess.run(argv, cwd=cwd, check=False).returncode
+
+
+def _head(repo: Path) -> str | None:
+    if not (repo / ".git").exists():
+        return None
+    result = subprocess.run(
+        ["git", "rev-parse", "HEAD"], cwd=repo, capture_output=True, text=True, check=False
+    )
+    return result.stdout.strip() or None
+
+
+@app.command()
+def start(
+    task: Annotated[
+        str | None, typer.Argument(help="Optional first message for the agent.")
+    ] = None,
+    agent: Annotated[
+        str | None,
+        typer.Option("--agent", "-a", help="Open this agent directly: claude_code, codex, ollama."),
+    ] = None,
+    model: Annotated[
+        str | None,
+        typer.Option("--model", "-m", help="Start on a tier: haiku, sonnet or opus."),
+    ] = None,
+    repo: RepoOpt = None,
+) -> None:
+    """Open the real Claude Code / Codex CLI with usage routing attached."""
+    root = _repo(repo)
+    config = _load(root)
+    if model and model not in TIER_ORDER:
+        typer.secho("--model must be haiku, sonnet or opus.", fg=typer.colors.RED, err=True)
+        raise typer.Exit(2)
     try:
-        code = subprocess.run(argv, cwd=root, check=False).returncode
-    except FileNotFoundError as exc:
-        typer.secho(f"Could not start {argv[0]}: not on PATH.", fg=typer.colors.RED, err=True)
-        raise typer.Exit(127) from exc
-    audit.record("interactive_session_end", provider=choice.key, exit_code=code)
+        routing = load_model_routing(root / MODEL_ROUTING_FILE)
+        budget = _budget(root, config)
+    except (ConfigError, PluginError) as exc:
+        typer.secho(str(exc), fg=typer.colors.RED, err=True)
+        raise typer.Exit(2) from exc
+    known = {p.name: p for p in config.providers}
+    if agent and agent not in {*known, "ollama"}:
+        typer.secho(
+            f"Unknown agent '{agent}'. Choose from: {', '.join(known)}, ollama.",
+            fg=typer.colors.RED,
+            err=True,
+        )
+        raise typer.Exit(2)
 
-    handoff_done, _ = store.agent_updated(before)
-    if not handoff_done and choice.key != "ollama":
-        typer.secho("Note: HANDOFF.md was not updated during this session.", fg="yellow")
-    if (root / ".git").exists() and typer.confirm("Save a git checkpoint now?", default=True):
-        sha = store.git_checkpoint(f"agent-router: checkpoint after {choice.key} session")
-        audit.record("checkpoint", commit=sha)
-        typer.echo(f"Checkpoint: {sha[:12]}" if sha else "Nothing to commit.")
+    store = HandoffStore(root)
+    audit = AuditLog(root / STATE_DIR / "audit.jsonl")
+    ollama = detect_ollama()
+    takeover_from: str | None = None
+    pick = agent
+    while True:
+        usages = budget.all_usage()
+        _print_usage(usages)
+        options = build_menu(usages, config, ollama)
+        if pick is not None:
+            choice = (
+                next(o for o in options if o.key == pick)
+                if any(o.key == pick for o in options)
+                else None
+            )
+            if choice is None or not choice.available:
+                typer.secho(f"{pick} is not available.", fg=typer.colors.RED, err=True)
+                raise typer.Exit(2)
+        else:
+            choice = _choose(options)
+        usage = next((u for u in usages if u.name == choice.key), None)
+        if (
+            usage
+            and not usage.under_cap
+            and takeover_from is None
+            and not typer.confirm(
+                f"{choice.key} is over its threshold ({usage.percent:.0f}% / "
+                f"{usage.cap_percent:.0f}%). Use it anyway?",
+                default=False,
+            )
+        ):
+            raise typer.Exit(0)
+
+        name = choice.key
+        nxt = next_agent(usages, name) if name in known else None
+        if name in known:
+            save_session(
+                root,
+                SessionState(
+                    agent=name,
+                    cap=known[name].cap_percent,
+                    warn_margin=config.warn_margin_percent,
+                    next_agent=nxt,
+                    git_checkpoint=config.git_checkpoint,
+                ),
+            )
+            budget.record_run(name)
+        native, effort = (
+            native_model(routing, known[name].adapter_name, model)
+            if model and name in known
+            else ("", None)
+        )
+        prompt = session_prompt(task, takeover_from) if name != "ollama" else ""
+        argv = launch_argv(
+            name, prompt, config, ollama, root, model=native, reasoning_effort=effort
+        )
+        audit.record(
+            "session_start",
+            provider=name,
+            model=native or "(cli default)",
+            takeover_from=takeover_from,
+            next_agent=nxt,
+        )
+        start_sha = _head(root)
+        before = store.snapshot()
+
+        where = f" on {native}" if native else ""
+        typer.secho(
+            f"Opening {name}{where}. Exit it normally (/exit) to come back here.\n",
+            fg=typer.colors.GREEN,
+        )
+        try:
+            code = _run_agent(argv, root)
+        except FileNotFoundError as exc:
+            typer.secho(f"Could not start {argv[0]}: not on PATH.", fg=typer.colors.RED, err=True)
+            raise typer.Exit(127) from exc
+        except KeyboardInterrupt:
+            code = 130
+        audit.record("session_end", provider=name, exit_code=code)
+
+        # Default behaviour after every session: save a checkpoint (free, no tokens).
+        sha = (
+            store.git_checkpoint(f"agent-router: end of {name} session")
+            if (config.git_checkpoint)
+            else None
+        )
+        changed = _session_summary(store, start_sha)
+        if changed and not store.agent_updated(before)[0] and name != "ollama":
+            # Safety net: the agent changed files but never updated HANDOFF.md.
+            with store.handoff_path.open("a", encoding="utf-8") as fh:
+                fh.write(
+                    f"\n## Last session ({name}, written by agent-router)\n"
+                    "Files changed (see git log for details):\n"
+                    + "\n".join(f"- {line.strip()}" for line in changed)
+                    + "\n"
+                )
+            sha = store.git_checkpoint("agent-router: handoff note") or sha
+        if sha:
+            typer.echo(f"Checkpoint saved: {sha[:12]}")
+
+        if name not in known:
+            break
+        after = budget.usage(name)
+        over = after.exhausted or not after.under_cap
+        nxt = next_agent(budget.all_usage(), name)
+        if over and nxt:
+            typer.secho(
+                f"\n{name} reached its threshold ({after.percent:.0f}% / "
+                f"{after.cap_percent:.0f}%).",
+                fg=typer.colors.YELLOW,
+            )
+            if typer.confirm(f"Continue in {nxt}? It will pick up from HANDOFF.md.", default=True):
+                audit.record("switch", from_provider=name, to_provider=nxt, percent=after.percent)
+                store.append_decision(
+                    "agent-router",
+                    f"switched {name} -> {nxt} at {after.percent:.0f}% of {after.cap_percent:.0f}%",
+                )
+                takeover_from, pick, task = name, nxt, None
+                continue
+        elif over:
+            typer.secho(
+                f"{name} is over its threshold and no other agent is available.",
+                fg=typer.colors.YELLOW,
+            )
+        break
+    typer.echo("Done. Progress is in HANDOFF.md and git log.")
 
 
 @app.command()

@@ -227,30 +227,84 @@ def test_codex_rotates_models_by_tier(git_repo: Path) -> None:
     ]
 
 
-def test_cli_start_launches_chosen_agent(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    (tmp_path / "router.yaml").write_text(
+def _start_repo(repo: Path, claude_percent: float) -> UsageCache:
+    cache = UsageCache(repo / "claude_usage.json")
+    cache.save("claude_code", {"short": UsageWindow(claude_percent, 4102444800)})
+    (repo / "router.yaml").write_text(
         "providers:\n"
-        "  - {name: claude_code, cap_percent: 50, usage: {reader: manual}}\n"
+        f"  - {{name: claude_code, cap_percent: 50, usage: {{path: {cache.path}}}}}\n"
         "  - {name: codex, cap_percent: 50, usage: {reader: manual}}\n",
         encoding="utf-8",
     )
-    HandoffStore(tmp_path).init_files()
+    HandoffStore(repo).init_files()
+    (repo / ".gitignore").write_text(
+        ".agent_router/\nrouter.yaml\nclaude_usage.json\n", encoding="utf-8"
+    )
+    return cache
+
+
+def _no_extras(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("agent_router.launcher.shutil.which", lambda b: "/x")
+    monkeypatch.setattr("agent_router.cli.detect_ollama", lambda: OllamaInfo(False, []))
+
+
+def test_start_opens_claude_then_hands_over_to_codex(
+    git_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cache = _start_repo(git_repo, claude_percent=30)
+    _no_extras(monkeypatch)
     launched: list[list[str]] = []
 
-    class Done:
-        returncode = 0
-        stdout = ""
+    def fake_agent(argv: list[str], cwd: Path) -> int:
+        launched.append(argv)
+        if argv[0] == "claude":  # the user works in Claude until it crosses 50%
+            (cwd / "index.html").write_text("<h1>bakery</h1>", encoding="utf-8")
+            cache.save("claude_code", {"short": UsageWindow(56, 4102444800)})
+        return 0
 
-    monkeypatch.setattr("agent_router.launcher.shutil.which", lambda b: "/x")
-    monkeypatch.setattr(
-        "agent_router.cli.detect_ollama",
-        lambda: OllamaInfo(False, []),
-    )
-    monkeypatch.setattr(
-        "agent_router.cli.subprocess.run", lambda argv, **kw: launched.append(argv) or Done()
-    )
-    result = CliRunner().invoke(app, ["start", "--repo", str(tmp_path)], input="2\n")
+    monkeypatch.setattr("agent_router.cli._run_agent", fake_agent)
+    # Enter = recommended agent (Claude); Enter again = "Continue in codex? [Y/n]"
+    result = CliRunner().invoke(app, ["start", "--repo", str(git_repo)], input="\n\n")
     assert result.exit_code == 0, result.output
-    assert "1) Use claude_code" in result.output and "<- recommended" in result.output
-    assert launched[0][:3] == ["codex", "-C", str(tmp_path)]
-    assert "HANDOFF.md" in launched[0][-1]  # context prompt handed to the agent
+    assert "claude_code   30.0% used / 50% threshold" in result.output
+    assert "claude_code reached its threshold (56% / 50%)" in result.output
+    claude_argv, codex_argv = launched
+    assert claude_argv[0] == "claude" and "--settings" in claude_argv
+    assert codex_argv[:3] == ["codex", "-C", str(git_repo)]
+    assert "taking over" in codex_argv[-1] and "claude_code" in codex_argv[-1]
+    # Free safety net: Claude changed files without updating HANDOFF.md.
+    handoff = (git_repo / "HANDOFF.md").read_text(encoding="utf-8")
+    assert "Last session (claude_code, written by agent-router)" in handoff
+    assert "index.html" in handoff
+    assert "switched claude_code -> codex" in (git_repo / "decisions.log").read_text("utf-8")
+    log = subprocess.run(
+        ["git", "log", "--format=%s"], cwd=git_repo, capture_output=True, text=True
+    ).stdout
+    assert "agent-router: end of claude_code session" in log
+
+
+def test_start_direct_agent_and_model_without_menu(
+    git_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _start_repo(git_repo, claude_percent=10)
+    _no_extras(monkeypatch)
+    launched: list[list[str]] = []
+    monkeypatch.setattr("agent_router.cli._run_agent", lambda argv, cwd: launched.append(argv) or 0)
+    result = CliRunner().invoke(
+        app, ["start", "--agent", "claude_code", "--model", "sonnet", "--repo", str(git_repo)]
+    )
+    assert result.exit_code == 0, result.output
+    assert "Which agent?" not in result.output  # no menu
+    assert launched[0][launched[0].index("--model") + 1] == "sonnet"
+    assert len(launched) == 1  # under threshold: no handover offered
+
+
+def test_start_rejects_unknown_agent_and_tier(tmp_path: Path) -> None:
+    _start_repo(tmp_path, claude_percent=10)
+    assert (
+        CliRunner().invoke(app, ["start", "--agent", "gemini", "--repo", str(tmp_path)]).exit_code
+        == 2
+    )
+    assert (
+        CliRunner().invoke(app, ["start", "--model", "gpt", "--repo", str(tmp_path)]).exit_code == 2
+    )

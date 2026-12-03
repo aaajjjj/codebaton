@@ -1,10 +1,19 @@
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 from agent_router.config import OllamaConfig, ProviderConfig, RouterConfig
 from agent_router.core.budget import ProviderUsage
-from agent_router.launcher import OllamaInfo, build_menu, launch_argv, session_prompt
+from agent_router.launcher import (
+    CLAUDE_CONVENTIONS,
+    OllamaInfo,
+    build_menu,
+    claude_settings,
+    launch_argv,
+    next_agent,
+    session_prompt,
+)
 
 
 def cfg(**kw: object) -> RouterConfig:
@@ -18,23 +27,26 @@ def cfg(**kw: object) -> RouterConfig:
 
 
 def usage(name: str, percent: float, exhausted: bool = False) -> ProviderUsage:
-    return ProviderUsage(name, percent, 50, "fixed", "", exhausted)
+    return ProviderUsage(name, percent, 50, "fixed", "5h x%", exhausted)
 
 
 def everything(_: str) -> str | None:
     return "/usr/bin/x"
 
 
-def test_menu_shows_usage_and_threshold_and_recommends_first_under_cap() -> None:
+INFO = OllamaInfo(True, ["llama3.1"])
+
+
+def test_menu_shows_usage_and_recommends_first_under_threshold() -> None:
     menu = build_menu(
         [usage("claude_code", 62), usage("codex", 30)],
         cfg(ollama=OllamaConfig()),
-        OllamaInfo(True, ["llama3.1"]),
+        INFO,
         which=everything,
     )
     assert [o.key for o in menu] == ["claude_code", "codex", "ollama"]
-    assert "current 62% usage / 50% threshold, over cap" in menu[0].label
-    assert "current 30% usage / 50% threshold, under cap" in menu[1].label
+    assert "62.0% used / 50% threshold, over threshold" in menu[0].label
+    assert "30.0% used / 50% threshold, under threshold" in menu[1].label
     assert [o.recommended for o in menu] == [False, True, False]
     assert "llama3.1" in menu[2].label and menu[2].available
 
@@ -49,52 +61,91 @@ def test_menu_marks_missing_binaries_unavailable() -> None:
         OllamaInfo(False, []),
         which=only_claude,
     )
-    codex, ollama = menu[1], menu[2]
-    assert not codex.available and "not installed" in codex.label and not codex.recommended
-    assert not ollama.available and "not installed" in ollama.label
-    assert not any(o.recommended for o in menu)  # claude over cap, rest missing
+    assert not menu[1].available and "not installed" in menu[1].label
+    assert not menu[2].available and "not installed" in menu[2].label
+    assert not any(o.recommended for o in menu)
 
 
-def test_menu_rate_limited_and_no_ollama_section() -> None:
+def test_menu_rate_limited_and_ollama_without_models() -> None:
     menu = build_menu(
-        [usage("claude_code", 100, exhausted=True), usage("codex", 0)],
-        cfg(),
-        OllamaInfo(True, ["m"]),
+        [usage("claude_code", 100, exhausted=True)],
+        cfg(ollama=OllamaConfig()),
+        OllamaInfo(True, []),
         which=everything,
     )
     assert "rate-limited" in menu[0].label
-    assert [o.key for o in menu] == ["claude_code", "codex"]  # ollama not configured
+    assert not menu[1].available and "ollama pull" in menu[1].label
 
 
-def test_ollama_without_models() -> None:
-    menu = build_menu([], cfg(ollama=OllamaConfig()), OllamaInfo(True, []), which=everything)
-    assert not menu[0].available and "ollama pull" in menu[0].label
+def test_next_agent_skips_current_over_threshold_and_missing() -> None:
+    usages = [usage("claude_code", 60), usage("codex", 10)]
+    assert next_agent(usages, "claude_code", which=everything) == "codex"
+    assert (
+        next_agent([usage("claude_code", 10), usage("codex", 70)], "claude_code", which=everything)
+        is None
+    )
+    assert next_agent(usages, "claude_code", which=lambda b: None) is None
 
 
-def test_session_prompt(tmp_path: Path) -> None:
-    assert session_prompt(tmp_path, None) == ""
-    assert session_prompt(tmp_path, "fix bug") == "Task: fix bug"
-    (tmp_path / "HANDOFF.md").write_text("x", encoding="utf-8")
-    prompt = session_prompt(tmp_path, None)
-    assert "AGENTS.md and HANDOFF.md" in prompt and "wait for me" in prompt
-    assert "rewrite HANDOFF.md" in prompt
+def test_session_prompt() -> None:
+    assert session_prompt(None, None) == ""  # fresh start: CLI opens instantly
+    assert session_prompt("fix the bug", None) == "fix the bug"
+    takeover = session_prompt(None, "claude_code")
+    assert "taking over" in takeover and "HANDOFF.md" in takeover and "claude_code" in takeover
+    assert session_prompt("add a footer", "codex").endswith("Then: add a footer")
 
 
-def test_launch_argv(tmp_path: Path) -> None:
-    info = OllamaInfo(True, ["llama3.1"])
-    assert launch_argv("claude_code", "hi", cfg(), info, tmp_path) == ["claude", "hi"]
-    assert launch_argv("claude_code", "", cfg(), info, tmp_path) == ["claude"]
-    assert launch_argv("codex", "hi", cfg(allow_web=True), info, tmp_path) == [
+def test_claude_argv_carries_session_only_hooks(tmp_path: Path) -> None:
+    argv = launch_argv("claude_code", "", cfg(), INFO, tmp_path, python="/py")
+    assert argv[0] == "claude" and argv[1] == "--settings"
+    settings = json.loads(argv[2])
+    assert settings == claude_settings(tmp_path, "/py")
+    assert "agent_router.hooks statusline" in settings["statusLine"]["command"]
+    stop = settings["hooks"]["Stop"][0]["hooks"][0]["command"]
+    assert "agent_router.hooks claude-stop" in stop and str(tmp_path) in stop
+    assert argv[3:5] == ["--append-system-prompt", CLAUDE_CONVENTIONS]
+    assert "--model" not in argv and len(argv) == 5  # no model, no prompt
+    with_model = launch_argv("claude_code", "hi", cfg(), INFO, tmp_path, model="sonnet")
+    assert with_model[-3:] == ["--model", "sonnet", "hi"]
+
+
+def test_claude_hook_command_quotes_paths_with_spaces() -> None:
+    settings = claude_settings(Path("/my repo"), "/py thon")
+    assert "'/my repo'" in settings["statusLine"]["command"]  # type: ignore[index]
+    assert "'/py thon'" in settings["statusLine"]["command"]  # type: ignore[index]
+
+
+def test_codex_argv(tmp_path: Path) -> None:
+    argv = launch_argv(
         "codex",
-        "-C",
+        "go",
+        cfg(allow_web=True),
+        INFO,
+        tmp_path,
+        model="gpt-6-luna",
+        reasoning_effort="low",
+        python="/py",
+    )
+    assert argv[:4] == ["codex", "-C", str(tmp_path), "--search"]
+    assert argv[argv.index("-m") + 1] == "gpt-6-luna"
+    assert 'model_reasoning_effort="low"' in argv
+    notify = next(a for a in argv if a.startswith("notify="))
+    assert json.loads(notify.removeprefix("notify=")) == [
+        "/py",
+        "-m",
+        "agent_router.hooks",
+        "codex-notify",
         str(tmp_path),
-        "--search",
-        "hi",
     ]
-    assert launch_argv("codex", "", cfg(), info, tmp_path) == ["codex", "-C", str(tmp_path)]
-    assert launch_argv("ollama", "", cfg(ollama=OllamaConfig(model="qwen")), info, tmp_path) == [
+    assert argv[-1] == "go"
+    plain = launch_argv("codex", "", cfg(), INFO, tmp_path)
+    assert "--search" not in plain and "-m" not in plain and plain[-1].startswith("notify=")
+
+
+def test_ollama_argv(tmp_path: Path) -> None:
+    assert launch_argv("ollama", "", cfg(ollama=OllamaConfig(model="qwen")), INFO, tmp_path) == [
         "ollama",
         "run",
         "qwen",
     ]
-    assert launch_argv("ollama", "", cfg(ollama=OllamaConfig()), info, tmp_path)[-1] == "llama3.1"
+    assert launch_argv("ollama", "", cfg(ollama=OllamaConfig()), INFO, tmp_path)[-1] == "llama3.1"
