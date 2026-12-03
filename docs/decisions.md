@@ -241,3 +241,14 @@ local model gets Codex's file and shell tools plus the router's checkpoint hook.
 installed it falls back to plain `ollama run` chat. Ollama installed via Homebrew and started
 as a background service (`brew services start ollama`).
 
+**D-038 Local model measurements (M3 Pro, 18 GB).** Ollama's default context is 4,096 tokens,
+but Codex's own instructions are ~38K tokens, so a 64K-context variant is required
+(`gpt-oss-20b-64k:latest`, created with a Modelfile `PARAMETER num_ctx 65536`; it shares the
+13 GB download). It works: it wrote and edited `hello.py` correctly through Codex. But it is
+slow on 18 GB: 6.4 min cold and 3.2 min warm for a one-function edit, about 14 GB resident
+(13% on CPU), and the Mac becomes sluggish while it is loaded. A 48K context was slower.
+Qwen3 8B cannot be used with Codex (its 40,960-token maximum context is smaller than Codex's
+~47K-token prompt in its tokenizer). Conclusion: the local model is an emergency fallback
+only. A lighter agent harness with a smaller prompt (e.g. OpenCode) is the way to make
+small local models usable, and is planned for later.
+
