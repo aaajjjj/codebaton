@@ -4,6 +4,17 @@ The full design (5 layers, milestone 2, extensibility) lives in
 `Coding Agent — Architecture.pdf` next to this repo. This page describes what v0
 actually implements and the real-world facts it depends on.
 
+## Flow of `agent-router` (interactive, the default)
+
+```
+usage table ─▶ menu (Enter = first agent under threshold) ─▶ real CLI opens
+   inside the session (hooks, session-only):
+     status bar: usage vs threshold │ after each reply: git checkpoint
+     near threshold: agent asked once to update HANDOFF.md │ over: "type /exit"
+   on /exit: checkpoint; HANDOFF note from git if the agent skipped it;
+             over threshold? ─▶ "Continue in <next>?" ─▶ next CLI opens with a takeover prompt
+```
+
 ## Flow of `agent-router run "<task>"`
 
 ```
@@ -29,10 +40,10 @@ task ─▶ model tier decision ─▶ approval (profile) ─▶ budget: % used 
 
 | Module | Role |
 |---|---|
-| `cli.py` | Typer CLI: `chat` (default), `start`, `init`, `run`, `status` |
-| `core/chat.py` | Chat engine: per-message routing, session resume, switching, handoff timing |
+| `cli.py` | Typer CLI: `start` (default), `init`, `run`, `status` |
 | `core/usage_cache.py` | Per-user cache of provider-reported usage percentages |
-| `launcher.py` | `start` menu that opens a native agent CLI |
+| `launcher.py` | Menu + argv that open a native agent CLI with session-only hooks |
+| `hooks.py` | Status line, Claude Stop hook, Codex notify hook (run inside sessions) |
 | `config.py` | Pydantic models for `router.yaml` / `model_routing.yaml`; rejects secrets |
 | `discovery.py` | Reads the Codex model list for `init` |
 | `core/router.py` | `select_provider` + `Orchestrator` (the run loop and failover) |
@@ -43,7 +54,7 @@ task ─▶ model tier decision ─▶ approval (profile) ─▶ budget: % used 
 | `core/audit.py` | JSONL audit log with credential redaction |
 | `plugins/base.py` | Protocols: `ProviderAdapter`, `UsageReader`, `Executor`, `Notifier` |
 | `plugins/registry.py` | Resolves built-in names or `module:Class` from config |
-| `plugins/providers/` | `claude_code.py`, `codex.py`, `ollama.py` (chat fallback) |
+| `plugins/providers/` | `claude_code.py`, `codex.py` (headless, used by `run`) |
 | `plugins/usage/` | `cached.py` (reported %), `codex_logs.py`, `manual.py` |
 | `plugins/executors/local.py` | Local subprocess executor |
 | `mcp/server.py` | Stub for the future MCP server |

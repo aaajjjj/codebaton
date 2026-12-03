@@ -7,7 +7,7 @@ runs it headlessly in your repo, and keeps shared memory (`AGENTS.md`, `HANDOFF.
 If an agent hits a rate limit mid-task, the router writes the handoff and retries on the
 next agent.
 
-v0 supports **Claude Code** and **Codex CLI**, with **Ollama** as a chat-only fallback.
+v0 supports **Claude Code** and **Codex CLI**, plus **Ollama** for local chat.
 Status: pre-alpha.
 
 ## Install
@@ -56,9 +56,10 @@ executor: local
 allow_web: true           # agents may browse / search the web (default false if omitted)
 allow_push: true          # agents may run `git push` (default false if omitted)
 allow_all_commands: true  # agents may run any shell command, e.g. npm (default false)
-warn_margin_percent: 5    # this close to a threshold, the agent writes a full handoff
+warn_margin_percent: 5    # this close to a threshold, the agent is asked for a full handoff
+git_checkpoint: true      # commit a checkpoint after every agent reply
 ollama:
-  enabled: true           # last-resort fallback (chat only)
+  enabled: true           # shown in the agent menu (chat only, no file tools)
 ```
 
 **How usage is measured.** Real percentages, the same numbers `/usage` shows. Claude
@@ -75,56 +76,55 @@ either agent marks it exhausted until its window resets.
 
 ## Use
 
-| Command | What it does | Calls an agent? |
-|---|---|---|
-| `agent-router` (or `agent-router chat`) | **Chat.** Talk to your agents; switches automatically at thresholds | yes |
-| `agent-router status [--refresh]` | Each agent's usage vs threshold, and who is next | only with `--refresh` (one tiny call) |
-| `agent-router init` | One-time setup in a repo: config and shared-memory files | no |
-| `agent-router start` | Menu that opens an agent's own app with all its native features | yes, you drive it |
-| `agent-router run "<task>"` | One task, unattended (scripts, overnight) | yes |
-
-### Chat
-
-```text
-$ agent-router
-agent-router chat
-  claude_code   27.0% used / 50% threshold  ok  [week 18%, 5h 27%]
-  codex          2.0% used / 50% threshold  ok  [5h 2%, week 0%]
-  model tier: auto
-
-you> build a landing page for my bakery
-  · Write index.html
-  · Write styles.css
-[claude_code · opus (opus)]
-Done: index.html and styles.css ...
-
-you> /use codex
-Agent pinned to codex. Use /use auto to go back to automatic.
-you> /model haiku
-Model tier pinned to haiku (Codex uses its matching model).
+```bash
+cd your-project
+agent-router            # shows usage, then opens the agent (same as `agent-router start`)
 ```
 
-Commands inside the chat: `/status`, `/use <agent>|auto`, `/model haiku|sonnet|opus|auto`,
-`/handoff`, `/new`, `/help`, `/quit`.
+```text
+agent-router
+  claude_code   27.0% used / 50% threshold  ok   [week 18%, 5h 27%]
+  codex          2.0% used / 50% threshold  ok   [5h 2%, week 0%]
 
-What happens on its own:
+Which agent?
+  1) claude_code   27.0% used / 50% threshold, under threshold  <- recommended
+  2) codex          2.0% used / 50% threshold, under threshold
+  q) quit
+Choose (Enter = recommended):
+Opening claude_code. Exit it normally (/exit) to come back here.
+```
 
-- Each message continues the current agent's conversation.
-- After every reply the router knows the agent's real usage. Within `warn_margin_percent` of
-  the threshold it asks the agent once to bring `HANDOFF.md` fully up to date.
-- At the threshold, the next message goes to the next agent, which starts with `AGENTS.md`,
-  `HANDOFF.md` and the recent conversation, and the switch is noted in `decisions.log`.
-- On a hard rate limit mid-reply, the router writes the handoff itself and retries the same
-  message on the next agent.
-- If every coding agent is over its threshold, Ollama answers (chat only, no file edits).
-- After each reply that changed files, a git checkpoint is committed.
+Then you are in the **real** Claude Code (or Codex): same speed, every feature, your own
+settings. The router adds, for that session only:
 
-**Model tiers.** Rules first: `/model` (or `--model`) wins; then anything matching
+| | Claude Code | Codex |
+|---|---|---|
+| Live usage | status bar: `router · Claude · 5h 31% · wk 18% / 50% · next: Codex` | Codex's own `/status` |
+| After every reply | git checkpoint if files changed | git checkpoint if files changed |
+| Near the threshold (`warn_margin_percent`) | Claude is asked once to update HANDOFF.md | desktop notification |
+| Over the threshold | message: "Type /exit to continue in Codex" | desktop notification |
+
+When you `/exit` over the threshold, the router asks **"Continue in codex?"** (Enter = yes)
+and opens Codex, which starts by reading HANDOFF.md and continues where Claude stopped. If
+an agent changed files without updating HANDOFF.md, the router adds the changed-file list
+to it (free, from git).
+
+Options: `agent-router start "first message"`, `--agent codex` (skip the menu),
+`--model haiku|sonnet|opus` (start on a tier; Codex uses its matching model), `--repo DIR`.
+Inside the session, the agent's own `/model` works as usual.
+
+| Other commands | What they do |
+|---|---|
+| `agent-router status [--refresh]` | Usage vs thresholds; `--refresh` makes one tiny Claude call for fresh numbers |
+| `agent-router init` | One-time setup in a repo |
+| `agent-router run "<task>"` | One task, unattended (scripts, overnight), with automatic model tiers and failover |
+
+**Model tiers for `run`.** Rules first: `--model` wins; then anything matching
 `force_opus_if` (paths like `**/auth/**`, keywords like "security" or "migration") goes to
 opus; then task types (e.g. "write tests" goes to haiku). If nothing matches, Claude Haiku
-classifies the task, and below 0.85 confidence it runs on opus. The classifier alone never
-picks haiku. When in doubt, go up a tier. Codex uses its matching models
-(haiku = `gpt-6-luna`, sonnet = `gpt-6.2-sol`, opus = `gpt-6.2-astra`).
+classifies the task, and below 0.85 confidence it runs on opus. When in doubt, go up a tier.
+Codex uses its matching models (haiku = `gpt-6-luna`, sonnet = `gpt-6.2-sol`,
+opus = `gpt-6.2-astra`).
 
 Every decision is logged to `.agent_router/audit.jsonl`.
 
@@ -136,10 +136,8 @@ uvx pre-commit install     # ruff, mypy, gitleaks on every commit
 scripts/check.sh           # ruff format + lint, mypy, pytest (as CI does)
 ```
 
-On macOS, if `import agent_router` fails in the venv after `uv sync`, macOS has flagged
-the editable install's `.pth` file as hidden, and Python 3.13+ skips hidden `.pth` files.
-`scripts/check.sh` avoids this by installing non-editable; or run
-`chflags nohidden .venv/lib/python*/site-packages/*.pth`.
+Keep the project out of iCloud-synced folders (Desktop, Documents): iCloud creates
+`file 2.py` duplicates inside `.venv` and flags files hidden, which breaks the install.
 
 More: `docs/architecture.md`, `docs/decisions.md`, `SECURITY.md`, `CONTRIBUTING.md`.
 

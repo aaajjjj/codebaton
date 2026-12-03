@@ -4,6 +4,11 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## [Unreleased]
 
+### Changed
+- `agent-router` now opens the real Claude Code / Codex CLI with usage routing attached via
+  session-only hooks (status bar, checkpoints, handoff request, threshold warning, handover
+  on exit). The slower router-owned chat mode was removed.
+
 ### Added
 - Chat mode (default command): conversation that switches agents automatically at thresholds,
   with `/use`, `/model`, `/status`, `/handoff`, `/new`.

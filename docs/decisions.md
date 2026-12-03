@@ -184,3 +184,35 @@ questions, which run on sonnet; force-opus rules still win.
 chat answers with `ollama run <model>` (prompt includes HANDOFF.md and recent conversation).
 It cannot edit files; headless `run` still never routes to Ollama (D-022).
 
+**D-030 Open the native CLI; routing via session hooks (supersedes D-024 and D-029).** In use,
+the router-owned chat was too slow (a new headless process per message, an extra classifier
+call, agent exploration) and hid the CLIs' own features. The user wants the real Claude Code
+/ Codex interaction with routing added. Now `agent-router` shows usage, picks an agent
+(menu, Enter = recommended) and runs its interactive CLI. Routing is attached for that
+session only, without touching the user's settings files:
+- Claude: `claude --settings <json>` adds a `statusLine` and a `Stop` hook; verified in a real
+  session that hooks from `--settings` run, that a Stop hook returning
+  `{"decision": "block", "reason": ...}` makes Claude continue (it updated HANDOFF.md), and
+  that `stop_hook_active` prevents loops. The status line input carries
+  `rate_limits.five_hour/seven_day.used_percentage` and `resets_at` (epoch seconds), which
+  also keeps the usage cache fresh.
+- Codex: `-c notify=[...]` runs our hook after every turn (verified with a real `codex exec`);
+  it checkpoints and sends desktop notifications near/over the threshold.
+- `--append-system-prompt` points Claude at AGENTS.md/HANDOFF.md (Codex reads AGENTS.md).
+Hooks are fast (status line ~40 ms) and never raise. The chat engine and the Ollama chat
+adapter were deleted; Ollama remains a menu option (`ollama run`).
+
+**D-031 Threshold behaviour: warn, don't kill.** User's choice. Near the threshold the agent
+is asked once for a full handoff; over it, the user is told to /exit. On exit over the
+threshold the router offers to continue in the next agent (default yes), which starts with a
+takeover prompt. The router never closes an agent mid-change.
+
+**D-032 Session start model.** User's choice: the CLI's own default unless
+`--model haiku|sonnet|opus` is given (mapped per provider via model_routing.yaml); `/model`
+inside the session works natively. Automatic tiering applies to `run` only.
+
+**D-033 Project moved out of iCloud.** `~/Desktop` is iCloud-synced on this machine, which
+created `cli 2.py`-style duplicates in `.venv` (breaking imports) and the hidden `.pth`
+flag (D-004). The repo now lives in `~/Projects/agent-router`; a normal editable `uv sync`
+works there.
+
