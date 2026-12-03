@@ -165,3 +165,12 @@ def test_main_never_raises(tmp_path: Path) -> None:
     assert main([]) == 2
     assert main(["unknown", str(tmp_path)]) == 2
     assert main(["codex-notify", str(tmp_path / "missing")]) == 0  # no session: quiet no-op
+
+
+def test_codex_notify_for_local_model_only_checkpoints(git_repo: Path) -> None:
+    save_session(git_repo, SessionState(agent="ollama", cap=100, warn_margin=0, next_agent=None))
+    (git_repo / ".gitignore").write_text(".agent_router/\n", encoding="utf-8")
+    (git_repo / "b.txt").write_text("y", encoding="utf-8")
+    sent: list[str] = []
+    codex_notify(git_repo, "{}", FixedCodex(99), sent.append)  # type: ignore[arg-type]
+    assert sent == [] and git_log(git_repo)[0] == "agent-router: checkpoint (ollama)"

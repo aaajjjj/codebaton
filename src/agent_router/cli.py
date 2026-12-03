@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import shutil
 import subprocess
 from pathlib import Path
 from typing import Annotated
@@ -88,9 +89,9 @@ allow_push: true      # agents may run `git push`
 allow_all_commands: true  # agents may run any shell command (npm, python, ...)
 warn_margin_percent: 5    # this close to a threshold, the agent is asked for a full handoff
 git_checkpoint: true      # commit a checkpoint after every agent reply
-ollama:               # local models, shown in the agent menu (chat only in v0)
+ollama:               # local model, shown in the agent menu; runs through Codex's agent
   enabled: true
-  # model: llama3.1   # default: first model from `ollama list`
+  # model: gpt-oss:20b   # default: first model from `ollama list`
 # gates: ["uv run pytest -q"]   # optional checks after each task; failure retries one tier up
 """
 
@@ -293,9 +294,28 @@ def start(
             if model and name in known
             else ("", None)
         )
-        prompt = session_prompt(task, takeover_from) if name != "ollama" else ""
+        via_codex = name == "ollama" and shutil.which("codex") is not None
+        if name == "ollama":
+            save_session(
+                root,
+                SessionState(
+                    agent="ollama",
+                    cap=100,
+                    warn_margin=0,
+                    next_agent=None,
+                    git_checkpoint=config.git_checkpoint,
+                ),
+            )
+        prompt = session_prompt(task, takeover_from) if name != "ollama" or via_codex else ""
         argv = launch_argv(
-            name, prompt, config, ollama, root, model=native, reasoning_effort=effort
+            name,
+            prompt,
+            config,
+            ollama,
+            root,
+            model=native,
+            reasoning_effort=effort,
+            ollama_via_codex=via_codex,
         )
         audit.record(
             "session_start",

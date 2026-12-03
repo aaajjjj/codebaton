@@ -149,3 +149,19 @@ def test_ollama_argv(tmp_path: Path) -> None:
         "qwen",
     ]
     assert launch_argv("ollama", "", cfg(ollama=OllamaConfig()), INFO, tmp_path)[-1] == "llama3.1"
+
+
+def test_ollama_runs_through_codex_agent_when_available(tmp_path: Path) -> None:
+    argv = launch_argv(
+        "ollama",
+        "hi",
+        cfg(ollama=OllamaConfig(model="gpt-oss:20b")),
+        INFO,
+        tmp_path,
+        python="/py",
+        ollama_via_codex=True,
+    )
+    assert argv[:6] == ["codex", "--oss", "--local-provider", "ollama", "-m", "gpt-oss:20b"]
+    assert any(a.startswith("notify=") for a in argv) and argv[-1] == "hi"
+    menu = build_menu([], cfg(ollama=OllamaConfig()), INFO, which=everything)
+    assert "via Codex" in menu[0].label and "edits code" in menu[0].label

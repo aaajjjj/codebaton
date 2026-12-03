@@ -221,6 +221,8 @@ def codex_notify(
         sha = HandoffStore(repo).git_checkpoint(f"agent-router: checkpoint ({state.agent})")
         if sha:
             audit.record("checkpoint", provider=state.agent, commit=sha)
+    if state.agent == "ollama":
+        return  # local model: no usage limits to watch
     reading = (reader or CodexLogsReader()).used(5)
     if reading.percent is None:
         return

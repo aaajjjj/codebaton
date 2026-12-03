@@ -231,3 +231,13 @@ Haiku call.
 `scripts/check.sh` uses a normal `uv sync` / `uv run` again (D-004's non-editable workaround
 left a stale copy of the package after checks).
 
+**D-037 Local model: gpt-oss-20b, driven by Codex's agent.** For the "both cloud agents are over
+their thresholds" case the user wants a local model that writes code like they do. On this
+machine (M3 Pro, 18 GB unified memory) the pick is `gpt-oss:20b`: a 21B mixture-of-experts
+model with 3.6B active parameters (fast on 18 GB), about 14 GB on disk, and the model the
+Codex CLI's local mode is built around. Choosing Ollama in the menu now runs
+`codex --oss --local-provider ollama -m <model>` (flags verified with codex 0.173.0), so the
+local model gets Codex's file and shell tools plus the router's checkpoint hook. Without Codex
+installed it falls back to plain `ollama run` chat. Ollama installed via Homebrew and started
+as a background service (`brew services start ollama`).
+

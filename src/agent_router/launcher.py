@@ -12,7 +12,10 @@ feature works at native speed. Routing comes from hooks added for that session o
 - Codex: ``-c notify=[...]`` runs our hook after every turn (``notify`` must be a list;
   verified with codex 0.173.0), plus ``-C``, ``-m``, ``-c model_reasoning_effort``,
   ``--search`` and ``[PROMPT]``.
-- Ollama: ``ollama run <model>``, a plain chat (no file tools, no hooks).
+- Ollama: a local model driven by the Codex CLI's own agent (``codex --oss --local-provider
+  ollama -m <model>``, flags verified with codex 0.173.0), so it can read, edit and run code
+  like the cloud agents, with the same checkpoint hook. Without Codex installed, falls back to
+  ``ollama run <model>``, a plain chat.
 """
 
 from __future__ import annotations
@@ -105,8 +108,10 @@ def build_menu(
             label, ok = "ollama       [not installed: 'ollama' not on PATH]", False
         elif model is None:
             label, ok = "ollama       [no local models: run 'ollama pull <model>']", False
+        elif which("codex") is not None:
+            label, ok = f"ollama       local model {model} via Codex, free (edits code)", True
         else:
-            label, ok = f"ollama       local model {model}, free (chat only, no file tools)", True
+            label, ok = f"ollama       local model {model}, free (chat only: install codex)", True
         recommend = ok and not recommended_set
         options.append(MenuOption("ollama", label, ok, recommend))
     return options
@@ -171,6 +176,7 @@ def launch_argv(
     model: str = "",
     reasoning_effort: str | None = None,
     python: str = sys.executable,
+    ollama_via_codex: bool = False,
 ) -> list[str]:
     if key == "claude_code":
         argv = [
@@ -198,5 +204,20 @@ def launch_argv(
         chosen = (config.ollama.model if config.ollama else None) or (
             ollama.models[0] if ollama.models else ""
         )
-        return ["ollama", "run", chosen]
+        if not ollama_via_codex:
+            return ["ollama", "run", chosen]
+        notify = [python, "-m", "agent_router.hooks", "codex-notify", str(repo)]
+        argv = [
+            "codex",
+            "--oss",
+            "--local-provider",
+            "ollama",
+            "-m",
+            chosen,
+            "-C",
+            str(repo),
+            "-c",
+            f"notify={json.dumps(notify)}",
+        ]
+        return [*argv, prompt] if prompt else argv
     raise ValueError(f"no interactive launcher for '{key}'")
