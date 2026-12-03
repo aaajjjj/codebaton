@@ -7,16 +7,17 @@ from pathlib import Path
 from typing import Any
 
 from agent_router.config import ProviderConfig
+from agent_router.core.usage_cache import UsageCache
 from agent_router.plugins.base import Executor, ProviderAdapter, UsageReader
 from agent_router.plugins.executors.local import LocalExecutor
 from agent_router.plugins.providers.claude_code import ClaudeCodeAdapter
 from agent_router.plugins.providers.codex import CodexAdapter
-from agent_router.plugins.usage.claude_logs import ClaudeLogsReader
+from agent_router.plugins.usage.cached import CachedUsageReader
 from agent_router.plugins.usage.codex_logs import CodexLogsReader
 
 PROVIDERS: dict[str, type[Any]] = {"claude_code": ClaudeCodeAdapter, "codex": CodexAdapter}
 EXECUTORS: dict[str, type[Any]] = {"local": LocalExecutor}
-DEFAULT_READER = {"claude_code": "claude_logs", "codex": "codex_logs"}
+DEFAULT_READER = {"claude_code": "reported", "codex": "codex_logs"}
 
 
 class PluginError(LookupError):
@@ -61,10 +62,12 @@ def make_usage_reader(provider: ProviderConfig) -> UsageReader | None:
         return None
     path = Path(usage.path).expanduser() if usage.path else None
     reader: object
-    if name == "claude_logs":
-        reader = ClaudeLogsReader(path=path, token_budget=usage.token_budget)
+    if name == "reported":
+        # Real percentages the provider reported with its last reply (see usage_cache.py).
+        cache = UsageCache(path) if path else UsageCache()
+        reader = CachedUsageReader(provider.name, cache, window=usage.window)
     elif name == "codex_logs":
-        reader = CodexLogsReader(path=path, window=usage.codex_window)
+        reader = CodexLogsReader(path=path, window=usage.window)
     elif name == "manual":
         return None  # the budget manager owns the manual counter
     else:

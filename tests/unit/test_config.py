@@ -31,13 +31,15 @@ def test_rejects_secret_keys(tmp_path: Path) -> None:
         load_router_config(path)
 
 
-def test_token_budget_is_not_a_secret(tmp_path: Path) -> None:
+def test_usage_window_setting(tmp_path: Path) -> None:
     path = write(
         tmp_path,
-        "providers:\n  - name: claude_code\n    cap_percent: 5\n    usage:\n"
-        "      token_budget: 100\n",
+        "providers:\n  - name: claude_code\n    cap_percent: 5\n    usage:\n      window: long\n",
     )
-    assert load_router_config(path).providers[0].usage.token_budget == 100
+    assert load_router_config(path).providers[0].usage.window == "long"
+    old = write(tmp_path, "providers:\n  - {name: a, cap_percent: 5, usage: {token_budget: 1}}\n")
+    with pytest.raises(ConfigError):  # token budgets were replaced by real percentages
+        load_router_config(old)
 
 
 @pytest.mark.parametrize(

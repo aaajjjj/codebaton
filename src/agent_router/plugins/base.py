@@ -6,10 +6,14 @@ in router.yaml (built-in name or ``module:Class``); the core never changes.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from enum import StrEnum
 from pathlib import Path
 from typing import Protocol, runtime_checkable
+
+# Receives one human-readable progress line (e.g. "Write index.html") while an agent works.
+ProgressCallback = Callable[[str], None]
 
 
 class RunStatus(StrEnum):
@@ -33,6 +37,14 @@ class Task:
 
 
 @dataclass(frozen=True)
+class UsageWindow:
+    """One provider-reported usage window, e.g. Claude's five_hour or Codex's primary."""
+
+    percent: float
+    resets_at: float | None = None
+
+
+@dataclass(frozen=True)
 class RunContext:
     """Everything an adapter needs besides the task itself."""
 
@@ -41,6 +53,8 @@ class RunContext:
     reasoning_effort: str | None
     permission_args: list[str]
     timeout_seconds: int
+    resume_session: str | None = None  # continue this conversation instead of a new one
+    on_progress: ProgressCallback | None = None
 
 
 @dataclass(frozen=True)
@@ -49,6 +63,9 @@ class RunResult:
     output: str
     detail: str = ""
     argv: list[str] = field(default_factory=list)
+    session_id: str | None = None  # pass back as resume_session to continue
+    # Usage the provider reported with this reply, keyed "short" (5 h) / "long" (weekly).
+    usage: dict[str, UsageWindow] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -69,7 +86,12 @@ class Executor(Protocol):
     """Where an agent process runs (local process now; Docker sandbox later)."""
 
     def run(
-        self, argv: list[str], cwd: Path, timeout_seconds: int, stdin: str | None = None
+        self,
+        argv: list[str],
+        cwd: Path,
+        timeout_seconds: int,
+        stdin: str | None = None,
+        on_line: Callable[[str], None] | None = None,
     ) -> ExecResult: ...
 
 

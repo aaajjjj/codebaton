@@ -23,7 +23,8 @@ natively; CLAUDE.md should point here).
 ## Conventions
 - Small, focused changes. Run the tests before finishing.
 - Never write secrets into files; read keys from env vars or the OS keychain.
-- After every task, rewrite HANDOFF.md and append one line to decisions.log.
+- After work that changes files, update HANDOFF.md and append one line to decisions.log.
+  Plain questions need no update.
 """
 
 HANDOFF_TEMPLATE = """# HANDOFF
@@ -89,14 +90,14 @@ class HandoffStore:
     def _read(self, path: Path) -> str:
         return path.read_text(encoding="utf-8") if path.exists() else ""
 
-    def build_prompt(self, task: str, agent: str) -> str:
+    def build_prompt(self, task: str, agent: str, instructions: str = "") -> str:
         return (
             f"You are {agent}, working in this repository as part of a multi-agent rotation.\n\n"
             f"=== AGENTS.md ===\n{self._read(self.agents_path).strip()}\n\n"
             f"=== HANDOFF.md (state left by the previous agent) ===\n"
             f"{self._read(self.handoff_path).strip()}\n\n"
             f"=== TASK ===\n{task.strip()}\n"
-            f"{HANDOFF_INSTRUCTIONS}"
+            f"{instructions or HANDOFF_INSTRUCTIONS}"
         )
 
     def snapshot(self) -> Snapshot:

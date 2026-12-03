@@ -33,6 +33,9 @@ class TierDecision:
     reason: str
     task_type: str | None = None
     confidence: float | None = None
+    # override | force | rule | classifier | default: lets callers tell a real rule match
+    # from "nothing matched, used the default".
+    source: str = "default"
 
 
 def next_tier(tier: Tier) -> Tier | None:
@@ -94,7 +97,9 @@ def decide_tier(
     if override:
         if override not in TIER_ORDER:
             raise ValueError(f"--model must be one of {', '.join(TIER_ORDER)}")
-        return TierDecision(override, f"pinned by {cfg.override_flag} {override}")
+        return TierDecision(
+            override, f"pinned by {cfg.override_flag} {override}", source="override"
+        )
 
     lowered = task.lower()
     touched = [*(paths or []), *paths_in(task)]
@@ -102,10 +107,12 @@ def decide_tier(
         rx = glob_to_regex(pattern)
         for p in touched:
             if rx.match(p.lstrip("./")):
-                return TierDecision("opus", f"force_opus_if path '{pattern}' matched '{p}'")
+                return TierDecision(
+                    "opus", f"force_opus_if path '{pattern}' matched '{p}'", source="force"
+                )
     for kw in cfg.force_opus_if.keywords:
         if re.search(rf"\b{re.escape(kw.lower())}", lowered):
-            return TierDecision("opus", f"force_opus_if keyword '{kw}'")
+            return TierDecision("opus", f"force_opus_if keyword '{kw}'", source="force")
 
     if task_type:
         tier = _tier_for_type(cfg, task_type)
@@ -113,7 +120,7 @@ def decide_tier(
             return TierDecision(
                 cfg.default_tier, f"unknown task type '{task_type}': default", task_type
             )
-        return TierDecision(tier, f"task type '{task_type}' (explicit)", task_type)
+        return TierDecision(tier, f"task type '{task_type}' (explicit)", task_type, source="rule")
 
     matched: list[tuple[Tier, str]] = []
     for ttype, phrases in cfg.task_type_keywords.items():
@@ -123,7 +130,9 @@ def decide_tier(
                 matched.append((tier, ttype))
     if matched:
         tier, ttype = max(matched, key=lambda m: TIER_ORDER.index(m[0]))
-        return TierDecision(tier, f"rule: task text matches task type '{ttype}'", ttype)
+        return TierDecision(
+            tier, f"rule: task text matches task type '{ttype}'", ttype, source="rule"
+        )
 
     if cfg.classifier != "rules_then_haiku" or classifier is None:
         return TierDecision(cfg.default_tier, "no rule matched: default tier")
@@ -147,7 +156,7 @@ def decide_tier(
         reason = f"classifier: '{ctype}' ({confidence:.2f})"
     if TIER_ORDER.index(ctier) > TIER_ORDER.index(cfg.default_tier):
         ctier = cfg.default_tier
-    return TierDecision(ctier, reason, ctype, confidence)
+    return TierDecision(ctier, reason, ctype, confidence, source="classifier")
 
 
 def native_model(cfg: ModelRoutingConfig, provider: str, tier: Tier) -> tuple[str, str | None]:

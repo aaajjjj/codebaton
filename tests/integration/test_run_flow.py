@@ -7,7 +7,6 @@ from __future__ import annotations
 
 import json
 import subprocess
-from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -19,8 +18,9 @@ from agent_router.core.audit import AuditLog
 from agent_router.core.budget import BudgetManager
 from agent_router.core.handoff import HandoffStore
 from agent_router.core.router import Orchestrator
+from agent_router.core.usage_cache import UsageCache
 from agent_router.launcher import OllamaInfo
-from agent_router.plugins.base import ExecResult
+from agent_router.plugins.base import ExecResult, UsageWindow
 from agent_router.plugins.providers.claude_code import ClaudeCodeAdapter
 from agent_router.plugins.providers.codex import CodexAdapter
 from tests.conftest import (
@@ -151,25 +151,15 @@ def test_denied_session_runs_nothing(git_repo: Path) -> None:
 # --- CLI ----------------------------------------------------------------------------------
 
 
-def write_claude_log(root: Path, tokens: int) -> None:
-    proj = root / "proj"
-    proj.mkdir(parents=True)
-    entry = {
-        "type": "assistant",
-        "timestamp": datetime.now(UTC).isoformat().replace("+00:00", "Z"),
-        "requestId": "req",
-        "message": {"id": "msg", "usage": {"input_tokens": tokens, "output_tokens": 0}},
-    }
-    (proj / "s.jsonl").write_text(json.dumps(entry) + "\n", encoding="utf-8")
-
-
 def test_cli_status_shows_percentages_from_fixture_logs(tmp_path: Path) -> None:
-    claude_logs = tmp_path / "claude"
-    write_claude_log(claude_logs, 7_500)  # synthetic, timestamped now
+    claude_cache = tmp_path / "usage_cache.json"  # what Claude reported with its last reply
+    UsageCache(claude_cache).save(
+        "claude_code", {"short": UsageWindow(75.0, 4102444800), "long": UsageWindow(20.0, None)}
+    )
     (tmp_path / "router.yaml").write_text(
         "providers:\n"
         f"  - name: claude_code\n    cap_percent: 70\n    usage:\n"
-        f"      path: {claude_logs}\n      token_budget: 10000\n"
+        f"      path: {claude_cache}\n"
         f"  - name: codex\n    cap_percent: 50\n    usage:\n"
         f"      path: {FIXTURES / 'codex_sessions'}\n",
         encoding="utf-8",

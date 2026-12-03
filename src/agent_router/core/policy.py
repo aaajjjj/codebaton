@@ -39,17 +39,20 @@ def compile_flags(
     *,
     allow_web: bool = False,
     allow_push: bool = False,
+    allow_all_commands: bool = False,
 ) -> list[str]:
     """Return the native permission arguments for ``adapter`` under ``profile``.
 
-    ``allow_web`` / ``allow_push`` are personal-use switches from router.yaml. The strict
-    profile ignores them: it never gets web or push.
+    ``allow_web`` / ``allow_push`` / ``allow_all_commands`` are personal-use switches from
+    router.yaml. The strict profile ignores them.
     """
     if profile == "strict":
-        allow_web = allow_push = False
+        allow_web = allow_push = allow_all_commands = False
     if adapter == "claude_code":
         allowed = list(CLAUDE_FILE_TOOLS)
-        if profile != "strict":
+        if allow_all_commands:
+            allowed.append("Bash")  # any shell command (git push still follows allow_push)
+        elif profile != "strict":
             allowed += [f"Bash({c}:*)" for c in allowed_commands]
         denied: list[str] = []
         (allowed if allow_web else denied).extend(CLAUDE_WEB_TOOLS)
@@ -61,9 +64,13 @@ def compile_flags(
             flags += ["--disallowedTools", *denied]
         return flags
     if adapter == "codex":
-        # Verified against codex 0.173.0 config parsing: web_search is one of
-        # disabled|cached|indexed|live; network_access is a boolean.
-        flags = ["-s", "workspace-write", "-c", 'approval_policy="never"']
+        # Verified against codex 0.173.0 config parsing: sandbox_mode is one of
+        # read-only|workspace-write|danger-full-access; approval_policy one of
+        # untrusted|on-failure|on-request|granular|never; web_search one of
+        # disabled|cached|indexed|live; network_access is a boolean. All passed as -c so
+        # they work for both `codex exec` and `codex exec resume` (which has no -s).
+        # Codex commands already run freely inside its workspace sandbox.
+        flags = ["-c", 'sandbox_mode="workspace-write"', "-c", 'approval_policy="never"']
         if allow_web:
             flags += ["-c", 'web_search="live"']
         network = allow_web or allow_push  # push needs the network too

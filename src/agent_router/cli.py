@@ -1,7 +1,8 @@
-"""agent-router CLI: start (interactive menu), init, run, status."""
+"""agent-router CLI: chat (default), start, init, run, status."""
 
 from __future__ import annotations
 
+import contextlib
 import subprocess
 from pathlib import Path
 from typing import Annotated
@@ -21,12 +22,16 @@ from agent_router.config import (
 )
 from agent_router.core.audit import AuditLog
 from agent_router.core.budget import BudgetManager
+from agent_router.core.chat import ChatSession
 from agent_router.core.handoff import HandoffStore
 from agent_router.core.model_routing import HaikuClassifier
-from agent_router.core.policy import terminal_confirm
+from agent_router.core.policy import needs_session_approval, terminal_confirm
 from agent_router.core.router import Orchestrator, select_provider
+from agent_router.core.usage_cache import UsageCache
 from agent_router.discovery import codex_tiers, discover_codex_models
 from agent_router.launcher import build_menu, detect_ollama, launch_argv, session_prompt
+from agent_router.plugins.base import RunContext, Task
+from agent_router.plugins.providers.ollama import OllamaAdapter
 from agent_router.plugins.registry import (
     PluginError,
     make_adapter,
@@ -43,12 +48,7 @@ ROUTER_TEMPLATE = """\
 # agent-router config. Never put secrets here: keys come from env vars or the OS keychain.
 providers:            # preference order: first provider under its cap wins
   - name: claude_code
-    cap_percent: 50   # over 50% of the window -> switch to Codex
-    usage:
-      window_hours: 5
-      # Claude's logs hold tokens, not percent. Set a per-window token budget to get a %;
-      # without it the router counts its own runs (manual fallback).
-      # token_budget: 20000000
+    cap_percent: 50   # over 50% used (as /usage shows it) -> switch to Codex
   - name: codex
     cap_percent: 50
 profile: per_session  # overnight | per_session | strict
@@ -56,6 +56,8 @@ executor: local
 # Personal-use switches (the strict profile ignores them):
 allow_web: true       # agents may browse / search the web
 allow_push: true      # agents may run `git push`
+allow_all_commands: true  # agents may run any shell command (npm, python, ...)
+warn_margin_percent: 5    # this close to a threshold, the agent writes a full handoff
 ollama:               # local models; shown in `agent-router start` (chat only in v0)
   enabled: true
   # model: llama3.1   # default: first model from `ollama list`
@@ -79,7 +81,7 @@ def _load(repo: Path) -> RouterConfig:
 
 def _budget(repo: Path, config: RouterConfig) -> BudgetManager:
     readers = {p.name: make_usage_reader(p) for p in config.providers}
-    return BudgetManager(config.providers, readers, repo / STATE_DIR)
+    return BudgetManager(config.providers, readers, repo / STATE_DIR, usage_cache=UsageCache())
 
 
 RepoOpt = Annotated[Path | None, typer.Option("--repo", help="Repository (default: cwd).")]
@@ -87,9 +89,100 @@ RepoOpt = Annotated[Path | None, typer.Option("--repo", help="Repository (defaul
 
 @app.callback(invoke_without_command=True)
 def _default(ctx: typer.Context) -> None:
-    """Bare `agent-router` opens the interactive menu."""
+    """Bare `agent-router` opens the chat."""
     if ctx.invoked_subcommand is None:
-        start(task=None, repo=None)
+        chat(repo=None)
+
+
+def _say_progress(line: str) -> None:
+    typer.secho(f"  · {line}", fg=typer.colors.BRIGHT_BLACK)
+
+
+def _say_notice(text: str) -> None:
+    typer.secho(f"» {text}", fg=typer.colors.YELLOW)
+
+
+@app.command()
+def chat(repo: RepoOpt = None) -> None:
+    """Chat with your agents. Switches agent automatically when one reaches its threshold."""
+    root = _repo(repo)
+    config = _load(root)
+    try:
+        routing = load_model_routing(root / MODEL_ROUTING_FILE)
+        executor = make_executor(config.executor)
+        adapters = {p.name: make_adapter(p, executor) for p in config.providers}
+        budget = _budget(root, config)
+    except (ConfigError, PluginError) as exc:
+        typer.secho(str(exc), fg=typer.colors.RED, err=True)
+        raise typer.Exit(2) from exc
+
+    fallback, fallback_model = None, ""
+    if config.ollama is not None and config.ollama.enabled:
+        info = detect_ollama()
+        fallback_model = config.ollama.model or (info.models[0] if info.models else "")
+        if info.installed and fallback_model:
+            fallback = OllamaAdapter(executor, fallback_model)
+
+    audit = AuditLog(root / STATE_DIR / "audit.jsonl")
+    session = ChatSession(
+        root,
+        config,
+        routing,
+        budget,
+        adapters,
+        audit,
+        terminal_confirm,
+        fallback=fallback,
+        fallback_model=fallback_model,
+        classifier=HaikuClassifier(executor, root),
+        on_progress=_say_progress,
+        on_notice=_say_notice,
+    )
+
+    typer.secho("agent-router chat", bold=True)
+    typer.echo(session.status_text())
+    if fallback:
+        typer.echo(f"  ollama       fallback ready ({fallback_model}, chat only)")
+    typer.echo("Type your message, or /help for commands. /quit to exit.\n")
+    if needs_session_approval(config.profile):
+        approved = terminal_confirm(
+            f"Let agents edit files and run commands in {root.name} for this session?"
+        )
+        audit.record("approval", scope="session", approved=approved)
+        if not approved:
+            typer.echo("Not approved; exiting.")
+            raise typer.Exit(0)
+
+    with contextlib.suppress(ImportError):  # not available on every platform
+        import readline  # noqa: F401 - arrow keys and history for input()
+    while True:
+        try:
+            line = input("you> ").strip()
+        except (EOFError, KeyboardInterrupt):
+            typer.echo()
+            break
+        if not line:
+            continue
+        if line in {"/quit", "/exit", "/q"}:
+            break
+        shown = session.command(line)
+        if shown is not None:
+            typer.echo(shown)
+            continue
+        try:
+            reply = session.send(line)
+        except KeyboardInterrupt:
+            typer.secho("\n(interrupted)", fg=typer.colors.YELLOW)
+            continue
+        label = reply.provider or "router"
+        if reply.model:
+            label += f" · {reply.model}"
+        if reply.tier and reply.provider != "ollama":
+            label += f" ({reply.tier})"
+        color = typer.colors.CYAN if reply.status == "ok" else typer.colors.RED
+        typer.secho(f"[{label}]", fg=color, bold=True)
+        typer.echo(reply.text.strip() + "\n")
+    typer.echo("Bye. Your progress is in HANDOFF.md and git log.")
 
 
 @app.command()
@@ -249,10 +342,18 @@ def run(
 
 
 @app.command()
-def status(repo: RepoOpt = None) -> None:
+def status(
+    repo: RepoOpt = None,
+    refresh: Annotated[
+        bool,
+        typer.Option("--refresh", help="Make one tiny Claude Haiku call to fetch real usage."),
+    ] = False,
+) -> None:
     """Show each provider's percent used, cap, and which would be chosen next."""
     root = _repo(repo)
     config = _load(root)
+    if refresh:
+        _refresh_claude_usage(root, config)
     try:
         usages = _budget(root, config).all_usage()
     except PluginError as exc:
@@ -266,6 +367,26 @@ def status(repo: RepoOpt = None) -> None:
             f"{u.name:<14}{u.percent:>7.1f}%{u.cap_percent:>7.0f}%  {u.source:<12}{u.note}{mark}"
         )
     typer.echo(f"Next: {chosen.name if chosen else 'none (all providers at or over cap)'}")
+
+
+def _refresh_claude_usage(root: Path, config: RouterConfig) -> None:
+    """Claude reports usage with each reply; ask for a one-word reply to get fresh numbers."""
+    budget = _budget(root, config)
+    executor = make_executor(config.executor)
+    for provider in config.providers:
+        if provider.adapter_name != "claude_code":
+            continue
+        adapter = make_adapter(provider, executor)
+        context = RunContext(
+            "Reply with just: ok", "haiku", None, ["--permission-mode", "dontAsk"], 120
+        )
+        result = adapter.run(Task("usage probe", root), context)
+        budget.record_usage(provider.name, result.usage)
+        if not result.usage:
+            typer.secho(
+                f"{provider.name}: no usage reported ({result.detail[-200:]})",
+                fg=typer.colors.YELLOW,
+            )
 
 
 def main() -> None:

@@ -25,7 +25,7 @@ class CodexLogsReader:
     def __init__(
         self,
         path: Path | None = None,
-        window: Literal["primary", "secondary", "max"] = "max",
+        window: Literal["short", "long", "max"] = "max",
         now: Callable[[], float] = time.time,
         max_files: int = 20,
     ) -> None:
@@ -51,8 +51,8 @@ class CodexLogsReader:
         limits = latest[1]
         now = self.now()
         values: dict[str, float] = {}
-        for key in ("primary", "secondary"):
-            win = limits.get(key)
+        for src, key in (("primary", "short"), ("secondary", "long")):
+            win = limits.get(src)
             if not isinstance(win, dict) or win.get("used_percent") is None:
                 continue
             resets = win.get("resets_at")
@@ -66,7 +66,8 @@ class CodexLogsReader:
             percent = values[self.window]
         else:
             return UsageReading(None, "codex_logs", f"no {self.window} window in logs")
-        detail = ", ".join(f"{k} {v:.0f}%" for k, v in values.items())
+        names = {"short": "5h", "long": "week"}
+        detail = ", ".join(f"{names[k]} {v:.0f}%" for k, v in values.items())
         return UsageReading(percent, "codex_logs", detail)
 
 

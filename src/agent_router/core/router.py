@@ -197,6 +197,7 @@ class Orchestrator:
                     self.config.allowed_commands,
                     allow_web=self.config.allow_web,
                     allow_push=self.config.allow_push,
+                    allow_all_commands=self.config.allow_all_commands,
                 ),
                 timeout_seconds=provider.timeout_seconds,
             )
@@ -204,6 +205,7 @@ class Orchestrator:
             self.budget.record_run(name)
             attempts.append(f"{name}:{tier}")
             result: RunResult = self.adapters[name].run(Task(task_text, self.repo), context)
+            self.budget.record_usage(name, result.usage)
             self.audit.record(
                 "provider_call",
                 provider=name,

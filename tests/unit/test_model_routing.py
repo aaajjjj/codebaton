@@ -120,3 +120,12 @@ def test_native_model_mapping(cfg: ModelRoutingConfig) -> None:
     assert native_model(cfg, "codex", "haiku") == ("m-small", "low")
     assert native_model(cfg, "codex", "opus") == ("m-big", "high")
     assert native_model(cfg, "codex", "sonnet") == ("", None)  # unmapped: CLI default
+
+
+def test_plain_question_can_go_to_sonnet_via_classifier(cfg: ModelRoutingConfig) -> None:
+    d = decide_tier("In one sentence: what is git?", cfg, classifier=fixed("question", 0.95))
+    assert d.tier == "sonnet"
+    # ...but anything security-related still forces opus.
+    assert decide_tier("what is our auth flow?", cfg, classifier=fixed("question", 0.99)).tier == (
+        "opus"
+    )

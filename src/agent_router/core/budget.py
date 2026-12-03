@@ -9,7 +9,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from agent_router.config import ProviderConfig
-from agent_router.plugins.base import UsageReader, UsageReading
+from agent_router.core.usage_cache import UsageCache
+from agent_router.plugins.base import UsageReader, UsageReading, UsageWindow
 from agent_router.plugins.usage.manual import ManualCounter
 
 
@@ -34,11 +35,13 @@ class BudgetManager:
         readers: Mapping[str, UsageReader | None],
         state_dir: Path,
         now: Callable[[], float] = time.time,
+        usage_cache: UsageCache | None = None,
     ) -> None:
         self.providers = {p.name: p for p in providers}
         self.readers = readers
         self.state_dir = state_dir
         self.now = now
+        self.usage_cache = usage_cache
 
     @property
     def _exhausted_file(self) -> Path:
@@ -73,6 +76,16 @@ class BudgetManager:
 
     def record_run(self, name: str) -> None:
         self._manual(self.providers[name]).record_run()
+
+    def record_usage(self, name: str, windows: dict[str, UsageWindow]) -> None:
+        """Save usage a provider reported with a reply, so the next reading is real."""
+        if not windows:
+            return
+        # Write where this provider's reader looks (its own cache), else the shared one.
+        cache = getattr(self.readers.get(name), "cache", None)
+        target = cache if isinstance(cache, UsageCache) else self.usage_cache
+        if target is not None:
+            target.save(name, windows)
 
     def usage(self, name: str) -> ProviderUsage:
         provider = self.providers[name]

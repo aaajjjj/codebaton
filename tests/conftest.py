@@ -28,13 +28,20 @@ class FakeExecutor:
     calls: list[tuple[list[str], Path, str | None]] = field(default_factory=list)
 
     def run(
-        self, argv: list[str], cwd: Path, timeout_seconds: int, stdin: str | None = None
+        self,
+        argv: list[str],
+        cwd: Path,
+        timeout_seconds: int,
+        stdin: str | None = None,
+        on_line: Callable[[str], None] | None = None,
     ) -> ExecResult:
         self.calls.append((argv, cwd, stdin))
         handler = self.handlers.get(argv[0])
-        if handler is None:
-            return ExecResult(0, "", "")
-        return handler(argv, cwd, stdin)
+        result = ExecResult(0, "", "") if handler is None else handler(argv, cwd, stdin)
+        if on_line:
+            for line in result.stdout.splitlines():
+                on_line(line)
+        return result
 
 
 @dataclass
@@ -61,15 +68,53 @@ def agent_writes_handoff(agent: str) -> Callable[[Path], None]:
     return write
 
 
+def claude_stream(
+    text: str = "Done.",
+    *,
+    session: str = "sess-claude",
+    short: float = 0.10,
+    long: float = 0.05,
+    is_error: bool = False,
+    rejected: bool = False,
+    tool: str | None = None,
+) -> str:
+    """Synthetic `claude -p --output-format stream-json --verbose` output."""
+    events: list[dict[str, object]] = [
+        {"type": "system", "subtype": "init", "session_id": session},
+        {
+            "type": "rate_limit_event",
+            "rate_limit_info": {
+                "status": "rejected" if rejected else "allowed",
+                "unifiedWindows": {
+                    "five_hour": {"utilization": short, "resetsAt": 4102444800},
+                    "seven_day": {"utilization": long, "resetsAt": 4102444800},
+                },
+            },
+        },
+    ]
+    if tool:
+        events.append(
+            {
+                "type": "assistant",
+                "message": {
+                    "content": [{"type": "tool_use", "name": "Write", "input": {"file_path": tool}}]
+                },
+            }
+        )
+    events.append({"type": "assistant", "message": {"content": [{"type": "text", "text": text}]}})
+    events.append({"type": "result", "is_error": is_error, "result": text, "session_id": session})
+    return "\n".join(json.dumps(e) for e in events)
+
+
 def claude_rate_limited(argv: list[str], cwd: Path, stdin: str | None) -> ExecResult:
-    payload = {"type": "result", "is_error": True, "result": "Claude AI usage limit reached."}
-    return ExecResult(1, json.dumps(payload), "")
+    out = claude_stream("You've hit your session limit", short=1.0, is_error=True, rejected=True)
+    return ExecResult(1, out, "")
 
 
 def codex_ok(argv: list[str], cwd: Path, stdin: str | None) -> ExecResult:
     agent_writes_handoff("codex")(cwd)
     events = [
-        {"type": "thread.started"},
+        {"type": "thread.started", "thread_id": "thread-codex"},
         {"type": "item.completed", "item": {"type": "agent_message", "text": "Done."}},
     ]
     return ExecResult(0, "\n".join(json.dumps(e) for e in events), "")
@@ -77,7 +122,7 @@ def codex_ok(argv: list[str], cwd: Path, stdin: str | None) -> ExecResult:
 
 def claude_ok(argv: list[str], cwd: Path, stdin: str | None) -> ExecResult:
     agent_writes_handoff("claude_code")(cwd)
-    return ExecResult(0, json.dumps({"type": "result", "is_error": False, "result": "Done."}), "")
+    return ExecResult(0, claude_stream("Done."), "")
 
 
 @pytest.fixture

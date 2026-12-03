@@ -35,7 +35,7 @@ def test_claude_strict_has_no_shell() -> None:
 def test_codex_is_sandboxed_and_never_prompts() -> None:
     for profile in ("overnight", "per_session", "strict"):
         flags = compile_flags(profile, "codex", CMDS)  # type: ignore[arg-type]
-        assert flags[:2] == ["-s", "workspace-write"]
+        assert flags[:2] == ["-c", 'sandbox_mode="workspace-write"']
         assert 'approval_policy="never"' in flags
     assert "sandbox_workspace_write.network_access=false" in compile_flags("strict", "codex", [])
 

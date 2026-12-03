@@ -36,13 +36,11 @@ class UsageConfig(_Strict):
     """How to read a provider's usage. ``reader`` is a built-in name or ``module:Class``."""
 
     reader: str | None = None  # default chosen from the provider name
-    path: str | None = None  # override log location (tests, non-default installs)
-    window_hours: float = 5.0
-    # Claude logs record tokens, not percent. Set the token budget for one window to get a
-    # percentage; leave unset to fall back to the manual counter.
-    token_budget: int | None = None
-    # Codex logs record percent for a short (primary) and weekly (secondary) window.
-    codex_window: Literal["primary", "secondary", "max"] = "max"
+    path: str | None = None  # override log / cache location (tests, non-default installs)
+    window_hours: float = 5.0  # how long a rate-limited provider stays exhausted
+    # Both agents report a short (5 h) and a long (weekly) window. "max" uses whichever is
+    # higher, since hitting either one blocks work.
+    window: Literal["short", "long", "max"] = "max"
     # Manual fallback: how many runs fit in one window.
     manual_runs_per_window: int = 20
 
@@ -87,9 +85,12 @@ class RouterConfig(_Strict):
     gates: list[str] = Field(default_factory=list)
     git_checkpoint: bool = True
     # Personal-use switches. Off by default (safe for a shared/public setup); the init
-    # template turns them on. The strict profile ignores both.
+    # template turns them on. The strict profile ignores them.
     allow_web: bool = False  # Claude WebFetch/WebSearch; Codex live web search + network
     allow_push: bool = False  # let agents run `git push`
+    allow_all_commands: bool = False  # Claude may run any shell command, not just the list
+    # Chat: this many points before a provider's cap, ask it to write a full handoff.
+    warn_margin_percent: float = Field(default=5, ge=0, le=50)
     ollama: OllamaConfig | None = None
 
     @field_validator("providers")
@@ -131,7 +132,7 @@ class ModelRoutingConfig(_Strict):
 def _reject_secrets(node: Any, where: str) -> None:
     if isinstance(node, dict):
         for key, value in node.items():
-            if isinstance(key, str) and _SECRET_KEY.search(key) and key != "token_budget":
+            if isinstance(key, str) and _SECRET_KEY.search(key):
                 raise ConfigError(
                     f"{where}: key '{key}' looks like a secret. Put credentials in env vars "
                     "or the OS keychain, never in config files."
@@ -184,7 +185,13 @@ def default_model_routing() -> ModelRoutingConfig:
                     "task_types": ["write_tests", "docs", "formatting", "file_search", "rename"]
                 },
                 "sonnet": {
-                    "task_types": ["small_feature", "bug_fix_single_file", "refactor_small"]
+                    # "question": general questions / explanations, labelled by the classifier.
+                    "task_types": [
+                        "small_feature",
+                        "bug_fix_single_file",
+                        "refactor_small",
+                        "question",
+                    ]
                 },
                 "opus": {
                     "task_types": [
