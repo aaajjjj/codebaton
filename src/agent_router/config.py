@@ -1,0 +1,225 @@
+"""Load and validate router.yaml and model_routing.yaml.
+
+Neither file may hold secrets. API keys come from env vars or the OS keychain;
+any key that looks like a credential is rejected at load time.
+"""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+from typing import Any, Literal
+
+import yaml
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+Profile = Literal["overnight", "per_session", "strict"]
+Tier = Literal["haiku", "sonnet", "opus"]
+TIER_ORDER: tuple[Tier, ...] = ("haiku", "sonnet", "opus")
+
+ROUTER_FILE = "router.yaml"
+MODEL_ROUTING_FILE = "model_routing.yaml"
+STATE_DIR = ".agent_router"
+
+_SECRET_KEY = re.compile(r"(api[_-]?key|secret|token|password|passwd|credential)", re.IGNORECASE)
+
+
+class ConfigError(ValueError):
+    """Raised when a config file is missing, malformed or contains secrets."""
+
+
+class _Strict(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class UsageConfig(_Strict):
+    """How to read a provider's usage. ``reader`` is a built-in name or ``module:Class``."""
+
+    reader: str | None = None  # default chosen from the provider name
+    path: str | None = None  # override log location (tests, non-default installs)
+    window_hours: float = 5.0
+    # Claude logs record tokens, not percent. Set the token budget for one window to get a
+    # percentage; leave unset to fall back to the manual counter.
+    token_budget: int | None = None
+    # Codex logs record percent for a short (primary) and weekly (secondary) window.
+    codex_window: Literal["primary", "secondary", "max"] = "max"
+    # Manual fallback: how many runs fit in one window.
+    manual_runs_per_window: int = 20
+
+
+class ProviderConfig(_Strict):
+    name: str
+    cap_percent: float = Field(ge=0, le=100)
+    adapter: str | None = None  # built-in name or module:Class; defaults to ``name``
+    usage: UsageConfig = Field(default_factory=UsageConfig)
+    timeout_seconds: int = 3600
+
+    @property
+    def adapter_name(self) -> str:
+        return self.adapter or self.name
+
+
+class OllamaConfig(_Strict):
+    """Local models via Ollama. Interactive launcher only in v0 (no headless routing)."""
+
+    enabled: bool = True
+    model: str | None = None  # None = first model from `ollama list`
+
+
+class RouterConfig(_Strict):
+    providers: list[ProviderConfig] = Field(min_length=1)
+    profile: Profile = "per_session"
+    executor: str = "local"
+    # Bash commands an agent may run without asking under overnight/per_session.
+    allowed_commands: list[str] = Field(
+        default_factory=lambda: [
+            "git status",
+            "git diff",
+            "git log",
+            "ls",
+            "pytest",
+            "uv run",
+            "ruff",
+            "mypy",
+        ]
+    )
+    # Deterministic gates run after a task (e.g. ["uv run pytest -q"]). Empty = no gates.
+    gates: list[str] = Field(default_factory=list)
+    git_checkpoint: bool = True
+    # Personal-use switches. Off by default (safe for a shared/public setup); the init
+    # template turns them on. The strict profile ignores both.
+    allow_web: bool = False  # Claude WebFetch/WebSearch; Codex live web search + network
+    allow_push: bool = False  # let agents run `git push`
+    ollama: OllamaConfig | None = None
+
+    @field_validator("providers")
+    @classmethod
+    def _unique_names(cls, v: list[ProviderConfig]) -> list[ProviderConfig]:
+        names = [p.name for p in v]
+        if len(names) != len(set(names)):
+            raise ValueError("provider names must be unique")
+        return v
+
+
+class TierRule(_Strict):
+    task_types: list[str] = Field(default_factory=list)
+
+
+class ForceOpus(_Strict):
+    paths: list[str] = Field(default_factory=list)
+    keywords: list[str] = Field(default_factory=list)
+
+
+class ProviderTier(_Strict):
+    model: str
+    reasoning_effort: str | None = None
+
+
+class ModelRoutingConfig(_Strict):
+    default_tier: Tier = "opus"
+    tiers: dict[Tier, TierRule] = Field(default_factory=dict)
+    force_opus_if: ForceOpus = Field(default_factory=ForceOpus)
+    override_flag: str = "--model"
+    classifier: Literal["rules_then_haiku", "rules_only"] = "rules_then_haiku"
+    min_confidence_to_downgrade: float = Field(default=0.85, ge=0, le=1)
+    # Phrases that identify a task type from plain English. Matched case-insensitively.
+    task_type_keywords: dict[str, list[str]] = Field(default_factory=dict)
+    # provider -> tier -> native model. Codex tier keys: light/medium/top.
+    provider_tiers: dict[str, dict[str, ProviderTier]] = Field(default_factory=dict)
+
+
+def _reject_secrets(node: Any, where: str) -> None:
+    if isinstance(node, dict):
+        for key, value in node.items():
+            if isinstance(key, str) and _SECRET_KEY.search(key) and key != "token_budget":
+                raise ConfigError(
+                    f"{where}: key '{key}' looks like a secret. Put credentials in env vars "
+                    "or the OS keychain, never in config files."
+                )
+            _reject_secrets(value, where)
+    elif isinstance(node, list):
+        for item in node:
+            _reject_secrets(item, where)
+
+
+def _load_yaml(path: Path) -> dict[str, Any]:
+    if not path.exists():
+        raise ConfigError(f"{path} not found. Run 'agent-router init' first.")
+    try:
+        data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    except yaml.YAMLError as exc:
+        raise ConfigError(f"{path}: invalid YAML: {exc}") from exc
+    if not isinstance(data, dict):
+        raise ConfigError(f"{path}: top level must be a mapping")
+    _reject_secrets(data, str(path))
+    return data
+
+
+def load_router_config(path: Path) -> RouterConfig:
+    try:
+        return RouterConfig.model_validate(_load_yaml(path))
+    except ValueError as exc:
+        if isinstance(exc, ConfigError):
+            raise
+        raise ConfigError(f"{path}: {exc}") from exc
+
+
+def load_model_routing(path: Path) -> ModelRoutingConfig:
+    if not path.exists():
+        return default_model_routing()
+    try:
+        return ModelRoutingConfig.model_validate(_load_yaml(path))
+    except ValueError as exc:
+        if isinstance(exc, ConfigError):
+            raise
+        raise ConfigError(f"{path}: {exc}") from exc
+
+
+def default_model_routing() -> ModelRoutingConfig:
+    return ModelRoutingConfig.model_validate(
+        {
+            "default_tier": "opus",
+            "tiers": {
+                "haiku": {
+                    "task_types": ["write_tests", "docs", "formatting", "file_search", "rename"]
+                },
+                "sonnet": {
+                    "task_types": ["small_feature", "bug_fix_single_file", "refactor_small"]
+                },
+                "opus": {
+                    "task_types": [
+                        "architecture",
+                        "security",
+                        "data_migration",
+                        "multi_file_change",
+                        "debugging_unknown",
+                    ]
+                },
+            },
+            "force_opus_if": {
+                "paths": ["src/agent_router/core/policy.py", "**/auth/**", "**/migrations/**"],
+                "keywords": ["security", "auth", "migration", "delete", "production"],
+            },
+            "task_type_keywords": {
+                "write_tests": [
+                    "write tests",
+                    "write test",
+                    "add tests",
+                    "add unit tests",
+                    "add a test",
+                    "unit tests for",
+                ],
+                "docs": ["docstring", "update the readme", "write docs", "documentation"],
+                "formatting": ["format the code", "reformat", "fix formatting"],
+                "file_search": ["find the file", "where is", "locate"],
+                "rename": ["rename"],
+            },
+            "provider_tiers": {
+                "claude_code": {
+                    "haiku": {"model": "haiku"},
+                    "sonnet": {"model": "sonnet"},
+                    "opus": {"model": "opus"},
+                },
+            },
+        }
+    )
