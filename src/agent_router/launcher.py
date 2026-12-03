@@ -35,7 +35,8 @@ CLAUDE_CONVENTIONS = (
     "This repository uses shared notes for a multi-agent workflow (managed by agent-router): "
     "AGENTS.md holds the goal and conventions, HANDOFF.md the current state (Goal, Done, Next, "
     "Open questions). Read them before substantial work. After work that changes files, update "
-    "HANDOFF.md's Done/Next in a line or two; plain questions need no update. Do not make git "
+    "HANDOFF.md's Done/Next in a line or two and keep the file short (under ~60 lines; move "
+    "old detail to decisions.log); plain questions need no update. Do not make git "
     "commits yourself: agent-router saves a checkpoint after every reply."
 )
 

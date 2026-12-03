@@ -216,3 +216,18 @@ created `cli 2.py`-style duplicates in `.venv` (breaking imports) and the hidden
 flag (D-004). The repo now lives in `~/Projects/agent-router`; a normal editable `uv sync`
 works there.
 
+**D-034 Simpler everyday commands.** The user found `init` and `run` confusing. First use in
+a folder now offers setup automatically (`init` stays for explicit use); `run` is labelled
+"autopilot" in help. Added `agent-router use claude|codex|ollama` and `agent-router help` /
+`-h`, with an examples-first help text.
+
+**D-035 Token economy.** Routing itself costs no tokens (hooks read local files and git). Costs
+that remain are kept small: sessions start with no prompt unless the user gives one; the
+handoff request happens once per session; HANDOFF.md is kept under ~60 lines (it is read at
+every handover) with history in decisions.log; `run` classifies with free rules before any
+Haiku call.
+
+**D-036 Plain editable install.** Outside iCloud the editable install works, so
+`scripts/check.sh` uses a normal `uv sync` / `uv run` again (D-004's non-editable workaround
+left a stale copy of the package after checks).
+

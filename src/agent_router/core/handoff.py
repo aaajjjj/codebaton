@@ -24,7 +24,8 @@ natively; CLAUDE.md should point here).
 - Small, focused changes. Run the tests before finishing.
 - Never write secrets into files; read keys from env vars or the OS keychain.
 - After work that changes files, update HANDOFF.md and append one line to decisions.log.
-  Plain questions need no update.
+  Plain questions need no update. Keep HANDOFF.md short (under ~60 lines): it is read
+  at every handover, so move old detail to decisions.log.
 """
 
 HANDOFF_TEMPLATE = """# HANDOFF

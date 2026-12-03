@@ -78,8 +78,13 @@ either agent marks it exhausted until its window resets.
 
 ```bash
 cd your-project
-agent-router            # shows usage, then opens the agent (same as `agent-router start`)
+agent-router              # shows usage, then opens the recommended agent
+agent-router use codex    # open a specific agent: claude, codex or ollama
+agent-router help         # everyday commands, with examples
 ```
+
+The first time in a project, `agent-router` offers to set it up (creates `router.yaml`,
+`AGENTS.md`, `HANDOFF.md`); `agent-router init` does the same explicitly.
 
 ```text
 agent-router
@@ -109,7 +114,7 @@ and opens Codex, which starts by reading HANDOFF.md and continues where Claude s
 an agent changed files without updating HANDOFF.md, the router adds the changed-file list
 to it (free, from git).
 
-Options: `agent-router start "first message"`, `--agent codex` (skip the menu),
+Options: `agent-router use claude "first message"`, `--agent codex` (skip the menu),
 `--model haiku|sonnet|opus` (start on a tier; Codex uses its matching model), `--repo DIR`.
 Inside the session, the agent's own `/model` works as usual.
 

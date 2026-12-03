@@ -308,3 +308,33 @@ def test_start_rejects_unknown_agent_and_tier(tmp_path: Path) -> None:
     assert (
         CliRunner().invoke(app, ["start", "--model", "gpt", "--repo", str(tmp_path)]).exit_code == 2
     )
+
+
+def test_use_command_opens_named_agent(git_repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _start_repo(git_repo, claude_percent=10)
+    _no_extras(monkeypatch)
+    launched: list[list[str]] = []
+    monkeypatch.setattr("agent_router.cli._run_agent", lambda argv, cwd: launched.append(argv) or 0)
+    for name, binary in (("claude", "claude"), ("codex", "codex")):
+        result = CliRunner().invoke(app, ["use", name, "--repo", str(git_repo)])
+        assert result.exit_code == 0, result.output
+        assert launched[-1][0] == binary
+    assert CliRunner().invoke(app, ["use", "gemini", "--repo", str(git_repo)]).exit_code == 2
+
+
+def test_first_use_offers_setup(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _no_extras(monkeypatch)
+    monkeypatch.setattr("agent_router.cli.discover_codex_models", lambda: None)
+    monkeypatch.setattr("agent_router.cli._run_agent", lambda argv, cwd: 0)
+    declined = CliRunner().invoke(app, ["use", "claude", "--repo", str(tmp_path)], input="n\n")
+    assert declined.exit_code == 0 and not (tmp_path / "router.yaml").exists()
+    accepted = CliRunner().invoke(app, ["use", "claude", "--repo", str(tmp_path)], input="\n")
+    assert accepted.exit_code == 0, accepted.output
+    assert "not set up for agent-router yet" in accepted.output
+    assert (tmp_path / "router.yaml").exists() and (tmp_path / "HANDOFF.md").exists()
+
+
+def test_help_explains_everyday_use() -> None:
+    for args in (["--help"], ["-h"], ["help"]):
+        out = CliRunner().invoke(app, args).output
+        assert "agent-router use claude" in out and "agent-router status" in out

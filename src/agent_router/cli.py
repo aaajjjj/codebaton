@@ -45,10 +45,33 @@ from agent_router.plugins.registry import (
     make_usage_reader,
 )
 
+HELP = """Use Claude Code, Codex and Ollama as one tool: agent-router opens the real CLI
+and switches agent when one reaches its usage threshold.
+
+Everyday use (run inside your project folder):
+
+  agent-router              show usage, then open the recommended agent
+  agent-router use claude   open Claude Code directly (also: codex, ollama)
+  agent-router status       usage of each agent vs its threshold
+
+\b
+First time in a project? agent-router offers to set it up (same as `init`).
+Unattended one-off task (scripts, overnight)? agent-router run "<task>"
+Settings live in router.yaml. Details: agent-router COMMAND --help"""
+
 app = typer.Typer(
     add_completion=False,
-    help="Open Claude Code / Codex with usage routing. With no command: start.",
+    help=HELP,
+    rich_markup_mode=None,
+    context_settings={"help_option_names": ["-h", "--help"]},
 )
+
+AGENT_ALIASES = {
+    "claude": "claude_code",
+    "claude_code": "claude_code",
+    "codex": "codex",
+    "ollama": "ollama",
+}
 
 ROUTER_TEMPLATE = """\
 # agent-router config. Never put secrets here: keys come from env vars or the OS keychain.
@@ -76,6 +99,19 @@ GITIGNORE_LINES = [ROUTER_FILE, f"{STATE_DIR}/", ".env"]
 
 def _repo(repo: Path | None) -> Path:
     return (repo or Path.cwd()).resolve()
+
+
+def _ensure_setup(repo: Path) -> None:
+    """First use in a folder: offer to create router.yaml and the shared notes."""
+    if (repo / ROUTER_FILE).exists():
+        return
+    typer.echo(f"{repo.name} is not set up for agent-router yet.")
+    if not typer.confirm(
+        "Set it up now? (creates router.yaml, AGENTS.md, HANDOFF.md)", default=True
+    ):
+        raise typer.Exit(0)
+    init(repo=repo)
+    typer.echo()
 
 
 def _load(repo: Path) -> RouterConfig:
@@ -174,7 +210,7 @@ def start(
     ] = None,
     agent: Annotated[
         str | None,
-        typer.Option("--agent", "-a", help="Open this agent directly: claude_code, codex, ollama."),
+        typer.Option("--agent", "-a", help="Open this agent directly: claude, codex, ollama."),
     ] = None,
     model: Annotated[
         str | None,
@@ -182,8 +218,9 @@ def start(
     ] = None,
     repo: RepoOpt = None,
 ) -> None:
-    """Open the real Claude Code / Codex CLI with usage routing attached."""
+    """Show usage and open the recommended agent's real CLI (the default command)."""
     root = _repo(repo)
+    _ensure_setup(root)
     config = _load(root)
     if model and model not in TIER_ORDER:
         typer.secho("--model must be haiku, sonnet or opus.", fg=typer.colors.RED, err=True)
@@ -195,6 +232,7 @@ def start(
         typer.secho(str(exc), fg=typer.colors.RED, err=True)
         raise typer.Exit(2) from exc
     known = {p.name: p for p in config.providers}
+    agent = AGENT_ALIASES.get(agent, agent) if agent else None
     if agent and agent not in {*known, "ollama"}:
         typer.secho(
             f"Unknown agent '{agent}'. Choose from: {', '.join(known)}, ollama.",
@@ -332,8 +370,35 @@ def start(
 
 
 @app.command()
+def use(
+    agent: Annotated[str, typer.Argument(help="claude, codex or ollama.")],
+    task: Annotated[
+        str | None, typer.Argument(help="Optional first message for the agent.")
+    ] = None,
+    model: Annotated[
+        str | None,
+        typer.Option("--model", "-m", help="Start on a tier: haiku, sonnet or opus."),
+    ] = None,
+    repo: RepoOpt = None,
+) -> None:
+    """Open a specific agent: agent-router use claude | codex | ollama."""
+    if agent.lower() not in AGENT_ALIASES:
+        typer.secho(
+            f"Unknown agent '{agent}'. Use: claude, codex or ollama.", fg=typer.colors.RED, err=True
+        )
+        raise typer.Exit(2)
+    start(task=task, agent=AGENT_ALIASES[agent.lower()], model=model, repo=repo)
+
+
+@app.command("help")
+def help_(ctx: typer.Context) -> None:
+    """Show this help."""
+    typer.echo(ctx.parent.get_help() if ctx.parent else HELP)
+
+
+@app.command()
 def init(repo: RepoOpt = None) -> None:
-    """Create router.yaml, model_routing.yaml, AGENTS.md, HANDOFF.md and decisions.log."""
+    """One-time setup of a project (agent-router also offers this on first use)."""
     root = _repo(repo)
     created = HandoffStore(root).init_files()
     if not (root / ROUTER_FILE).exists():
@@ -379,7 +444,7 @@ def run(
     path: Annotated[list[str] | None, typer.Option("--path", help="File the task touches.")] = None,
     repo: RepoOpt = None,
 ) -> None:
-    """Route TASK to the first agent under its cap and run it headlessly."""
+    """Autopilot: give one task to the best agent and run it unattended."""
     root = _repo(repo)
     config = _load(root)
     try:
@@ -423,7 +488,7 @@ def status(
         typer.Option("--refresh", help="Make one tiny Claude Haiku call to fetch real usage."),
     ] = False,
 ) -> None:
-    """Show each provider's percent used, cap, and which would be chosen next."""
+    """Usage of each agent vs its threshold, and which one would open next."""
     root = _repo(repo)
     config = _load(root)
     if refresh:
