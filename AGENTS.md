@@ -1,0 +1,22 @@
+# AGENTS.md
+
+Shared instructions for every coding agent working in this repo (Codex reads this
+natively; Claude Code is pointed here by the router).
+
+## Goal
+agent-router: a CLI that routes coding work across agents (Claude Code, Codex, Ollama) by
+usage threshold, so work never stops when one agent is near its limit. Personal use first;
+later published as an open-source package and an MCP server. Design: see
+`docs/architecture.md`; decisions: `docs/decisions.md`; original brief: the architecture PDF
+next to this repo.
+
+## Conventions
+- Python 3.11+, managed with uv. Source in `src/agent_router/`, tests in `tests/`.
+- Run `scripts/check.sh` (ruff format, ruff lint, mypy strict, pytest) before finishing.
+- Tests use synthetic data and fake executors only; never call real agents in tests.
+- New capabilities are plug-ins behind the Protocols in `plugins/base.py`; keep the core small.
+- Verify any agent CLI flag with its `--help` before using it; never guess.
+- Record non-obvious decisions in `docs/decisions.md`.
+- Never write secrets into files; read keys from env vars or the OS keychain.
+- After work that changes files, update HANDOFF.md and append one line to decisions.log.
+  Plain questions need no update.

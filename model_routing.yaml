@@ -1,0 +1,84 @@
+# Model tier routing. Rule: when in doubt, go up a tier, never down.
+# Codex models found for this account (from ~/.codex/models_cache.json):
+#   gpt-6.2-sol, gpt-6.2-astra, gpt-6.1-terra, gpt-6.1-sol, gpt-6-astra, gpt-6-sol, gpt-6-luna, gpt-5.6-luna
+# Codex tiers: top = opus, medium = sonnet, light = haiku. Edit freely.
+default_tier: opus
+tiers:
+  haiku:
+    task_types:
+    - write_tests
+    - docs
+    - formatting
+    - file_search
+    - rename
+  sonnet:
+    task_types:
+    - small_feature
+    - bug_fix_single_file
+    - refactor_small
+    - question
+  opus:
+    task_types:
+    - architecture
+    - security
+    - data_migration
+    - multi_file_change
+    - debugging_unknown
+force_opus_if:
+  paths:
+  - src/agent_router/core/policy.py
+  - '**/auth/**'
+  - '**/migrations/**'
+  keywords:
+  - security
+  - auth
+  - migration
+  - delete
+  - production
+override_flag: --model
+classifier: rules_then_haiku
+min_confidence_to_downgrade: 0.85
+task_type_keywords:
+  write_tests:
+  - write tests
+  - write test
+  - add tests
+  - add unit tests
+  - add a test
+  - unit tests for
+  docs:
+  - docstring
+  - update the readme
+  - write docs
+  - documentation
+  formatting:
+  - format the code
+  - reformat
+  - fix formatting
+  file_search:
+  - find the file
+  - where is
+  - locate
+  rename:
+  - rename
+provider_tiers:
+  claude_code:
+    haiku:
+      model: haiku
+      reasoning_effort: null
+    sonnet:
+      model: sonnet
+      reasoning_effort: null
+    opus:
+      model: opus
+      reasoning_effort: null
+  codex:
+    light:
+      model: gpt-6-luna
+      reasoning_effort: low
+    medium:
+      model: gpt-6.2-sol
+      reasoning_effort: medium
+    top:
+      model: gpt-6.2-astra
+      reasoning_effort: high
