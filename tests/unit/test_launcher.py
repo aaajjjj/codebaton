@@ -165,3 +165,20 @@ def test_ollama_runs_through_codex_agent_when_available(tmp_path: Path) -> None:
     assert any(a.startswith("notify=") for a in argv) and argv[-1] == "hi"
     menu = build_menu([], cfg(ollama=OllamaConfig()), INFO, which=everything)
     assert "via Codex" in menu[0].label and "edits code" in menu[0].label
+
+
+def test_ollama_model_not_downloaded_is_unavailable() -> None:
+    menu = build_menu(
+        [],
+        cfg(ollama=OllamaConfig(model="gpt-oss:20b")),
+        OllamaInfo(True, ["qwen3:8b"]),
+        which=everything,
+    )
+    assert not menu[0].available and "ollama pull gpt-oss:20b" in menu[0].label
+    ok = build_menu(
+        [],
+        cfg(ollama=OllamaConfig(model="llama3.1")),
+        OllamaInfo(True, ["llama3.1:latest"]),
+        which=everything,
+    )
+    assert ok[0].available

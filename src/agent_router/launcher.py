@@ -108,6 +108,11 @@ def build_menu(
             label, ok = "ollama       [not installed: 'ollama' not on PATH]", False
         elif model is None:
             label, ok = "ollama       [no local models: run 'ollama pull <model>']", False
+        elif not _downloaded(model, ollama.models):
+            label, ok = (
+                f"ollama       [{model} not downloaded yet: run 'ollama pull {model}']",
+                False,
+            )
         elif which("codex") is not None:
             label, ok = f"ollama       local model {model} via Codex, free (edits code)", True
         else:
@@ -115,6 +120,12 @@ def build_menu(
         recommend = ok and not recommended_set
         options.append(MenuOption("ollama", label, ok, recommend))
     return options
+
+
+def _downloaded(model: str, models: list[str]) -> bool:
+    """`ollama list` shows "name:tag"; a bare name means ":latest"."""
+    wanted = model if ":" in model else f"{model}:latest"
+    return wanted in models or model in models
 
 
 def next_agent(
