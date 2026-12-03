@@ -1,0 +1,21 @@
+# Example agent-router config. Copy to router.yaml (which is gitignored) and edit.
+# Never put secrets here: API keys come from env vars or the OS keychain.
+providers:            # preference order: the first provider under its cap wins
+  - name: claude_code
+    cap_percent: 50   # over 50% of the usage window -> switch to Codex
+    usage:
+      window_hours: 5
+      # Claude's local logs record tokens, not percent. Set a per-window token budget
+      # to get a percentage; without it the router counts its own runs instead.
+      # token_budget: 20000000
+  - name: codex
+    cap_percent: 50   # Codex logs report percent used directly
+profile: overnight    # overnight | per_session | strict
+executor: local
+# Personal-use switches (the strict profile ignores them). Default false if omitted.
+allow_web: true       # agents may browse / search the web
+allow_push: true      # agents may run `git push`
+ollama:               # local models, shown in `agent-router start` (chat only in v0)
+  enabled: true
+  # model: llama3.1
+# gates: ["uv run pytest -q", "uv run ruff check ."]
