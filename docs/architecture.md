@@ -29,7 +29,10 @@ task ─▶ model tier decision ─▶ approval (profile) ─▶ budget: % used 
 
 | Module | Role |
 |---|---|
-| `cli.py` | Typer CLI: `init`, `run`, `status` |
+| `cli.py` | Typer CLI: `chat` (default), `start`, `init`, `run`, `status` |
+| `core/chat.py` | Chat engine: per-message routing, session resume, switching, handoff timing |
+| `core/usage_cache.py` | Per-user cache of provider-reported usage percentages |
+| `launcher.py` | `start` menu that opens a native agent CLI |
 | `config.py` | Pydantic models for `router.yaml` / `model_routing.yaml`; rejects secrets |
 | `discovery.py` | Reads the Codex model list for `init` |
 | `core/router.py` | `select_provider` + `Orchestrator` (the run loop and failover) |
@@ -40,8 +43,8 @@ task ─▶ model tier decision ─▶ approval (profile) ─▶ budget: % used 
 | `core/audit.py` | JSONL audit log with credential redaction |
 | `plugins/base.py` | Protocols: `ProviderAdapter`, `UsageReader`, `Executor`, `Notifier` |
 | `plugins/registry.py` | Resolves built-in names or `module:Class` from config |
-| `plugins/providers/` | `claude_code.py`, `codex.py` |
-| `plugins/usage/` | `claude_logs.py`, `codex_logs.py`, `manual.py` |
+| `plugins/providers/` | `claude_code.py`, `codex.py`, `ollama.py` (chat fallback) |
+| `plugins/usage/` | `cached.py` (reported %), `codex_logs.py`, `manual.py` |
 | `plugins/executors/local.py` | Local subprocess executor |
 | `mcp/server.py` | Stub for the future MCP server |
 
@@ -64,16 +67,18 @@ Rate limits are detected from the result payload, JSONL events
 
 ## Usage log formats (discovered on a real machine)
 
-**Claude Code**: `~/.claude/projects/<escaped-cwd>/<session-id>.jsonl`. Assistant lines:
+**Claude Code**: its local logs hold token counts only, but every headless reply
+(`claude -p --output-format stream-json --verbose`) includes the account's real usage:
 
 ```json
-{"type": "assistant", "timestamp": "2026-12-01T14:33:53.460Z", "requestId": "...",
- "message": {"id": "...", "model": "...", "usage": {"input_tokens": 2,
-   "output_tokens": 675, "cache_creation_input_tokens": 689,
-   "cache_read_input_tokens": 179062}}}
+{"type": "rate_limit_event", "rate_limit_info": {"status": "allowed",
+  "unifiedWindows": {
+    "five_hour": {"utilization": 0.18, "resetsAt": 1796279400, "status": "allowed"},
+    "seven_day": {"utilization": 0.17, "resetsAt": 1796767200, "status": "allowed"}}}}
 ```
 
-No percent-of-plan anywhere → token budget or manual fallback (decision D-005).
+The router saves this in `~/.agent_router/usage_cache.json` after every reply (decision
+D-023).
 
 **Codex**: `~/.codex/sessions/YYYY/MM/DD/rollout-<ts>-<id>.jsonl`. Token-count events:
 

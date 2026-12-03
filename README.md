@@ -7,7 +7,7 @@ runs it headlessly in your repo, and keeps shared memory (`AGENTS.md`, `HANDOFF.
 If an agent hits a rate limit mid-task, the router writes the handoff and retries on the
 next agent.
 
-v0 supports **Claude Code** and **Codex CLI** (plus **Ollama** in the interactive menu).
+v0 supports **Claude Code** and **Codex CLI**, with **Ollama** as a chat-only fallback.
 Status: pre-alpha.
 
 ## Install
@@ -46,85 +46,85 @@ This creates (only if missing):
 `router.yaml`:
 
 ```yaml
-providers:            # preference order: the first provider under its cap wins
+providers:            # preference order: the first provider under its threshold wins
   - name: claude_code
-    cap_percent: 50   # over 50% of its usage window -> switch to Codex
-    usage:
-      window_hours: 5
-      token_budget: 20000000   # optional, see below
+    cap_percent: 50   # over 50% used (as /usage shows it) -> switch to Codex
   - name: codex
     cap_percent: 50
 profile: per_session  # overnight | per_session | strict
 executor: local
-allow_web: true       # agents may browse / search the web (default false if omitted)
-allow_push: true      # agents may run `git push` (default false if omitted)
+allow_web: true           # agents may browse / search the web (default false if omitted)
+allow_push: true          # agents may run `git push` (default false if omitted)
+allow_all_commands: true  # agents may run any shell command, e.g. npm (default false)
+warn_margin_percent: 5    # this close to a threshold, the agent writes a full handoff
 ollama:
-  enabled: true       # show Ollama in the `start` menu
-# gates: ["uv run pytest -q"]  # optional; a failure retries once on the next tier up
+  enabled: true           # last-resort fallback (chat only)
 ```
 
-**How usage is measured.** Codex's local logs record the server's own percent used, so
-Codex numbers are exact. Claude Code's logs record only tokens, so set `token_budget` (the
-tokens you treat as 100% of one window) to get a percentage. Without it the router counts
-its own runs instead (`manual_runs_per_window`, default 20) and `status` says so. A rate
-limit from either agent marks it exhausted for one window, whatever the estimate says.
+**How usage is measured.** Real percentages, the same numbers `/usage` shows. Claude
+reports its 5-hour and weekly usage with every reply; Codex writes them to its local logs.
+The higher of the two windows counts. Before Claude's first reply through the router,
+`agent-router status --refresh` makes one tiny call to fetch its numbers. A rate limit from
+either agent marks it exhausted until its window resets.
 
 **Profiles** (compiled to each CLI's native permission flags; see `docs/decisions.md` D-009):
 
-- `overnight`: no prompts. Edits plus allow-listed commands; Codex sandboxed.
-- `per_session`: same permissions; you approve once per `run`.
+- `overnight`: no prompts. Edits plus allowed commands; Codex sandboxed.
+- `per_session`: same permissions; you approve once per chat or `run`.
 - `strict`: you approve every agent attempt; Claude gets no shell; never web or push.
-
-Web access and `git push` follow `allow_web` / `allow_push` (except under `strict`).
 
 ## Use
 
-Three commands, one per job:
-
 | Command | What it does | Calls an agent? |
 |---|---|---|
-| `agent-router init` | One-time setup in a repo: creates the config and shared-memory files | no |
-| `agent-router status` | Shows each agent's usage vs threshold and who is next | no |
-| `agent-router start` (or just `agent-router`) | Menu: pick an agent, then use its own interactive CLI | yes, you drive it |
-| `agent-router run "<task>"` | Hands one task to the best agent and runs it unattended | yes, automatically |
+| `agent-router` (or `agent-router chat`) | **Chat.** Talk to your agents; switches automatically at thresholds | yes |
+| `agent-router status [--refresh]` | Each agent's usage vs threshold, and who is next | only with `--refresh` (one tiny call) |
+| `agent-router init` | One-time setup in a repo: config and shared-memory files | no |
+| `agent-router start` | Menu that opens an agent's own app with all its native features | yes, you drive it |
+| `agent-router run "<task>"` | One task, unattended (scripts, overnight) | yes |
+
+### Chat
 
 ```text
 $ agent-router
-Which agent do you want to use?
+agent-router chat
+  claude_code   27.0% used / 50% threshold  ok  [week 18%, 5h 27%]
+  codex          2.0% used / 50% threshold  ok  [5h 2%, week 0%]
+  model tier: auto
 
-  1) Use claude_code  (current 62% usage / 50% threshold, over cap, via claude_logs)
-  2) Use codex        (current 30% usage / 50% threshold, under cap, via codex_logs)  <- recommended
-  3) Use ollama       (local model llama3.1, free; chat only, no file tools)
-  q) quit
+you> build a landing page for my bakery
+  · Write index.html
+  · Write styles.css
+[claude_code · opus (opus)]
+Done: index.html and styles.css ...
 
-Choose [2]:
+you> /use codex
+Agent pinned to codex. Use /use auto to go back to automatic.
+you> /model haiku
+Model tier pinned to haiku (Codex uses its matching model).
 ```
 
-The agent opens with a short prompt telling it to read `AGENTS.md` and `HANDOFF.md`;
-after that it is the normal CLI with all its features. When you exit, the router offers a
-git checkpoint.
+Commands inside the chat: `/status`, `/use <agent>|auto`, `/model haiku|sonnet|opus|auto`,
+`/handoff`, `/new`, `/help`, `/quit`.
 
-```bash
-agent-router status
-# provider          used     cap  source      note
-# claude_code       82.0%    70%  claude_logs 16,400,000/20,000,000 tokens in 5h
-# codex             12.0%    50%  codex_logs  primary 12%, secondary 4% <- next
-# Next: codex
+What happens on its own:
 
-agent-router run "Write tests for the date parser in src/utils/dates.py"
-# Done by codex (haiku).
-# Attempts: codex:haiku
-# Checkpoint: 3f2a9c1d7e4b
-```
+- Each message continues the current agent's conversation.
+- After every reply the router knows the agent's real usage. Within `warn_margin_percent` of
+  the threshold it asks the agent once to bring `HANDOFF.md` fully up to date.
+- At the threshold, the next message goes to the next agent, which starts with `AGENTS.md`,
+  `HANDOFF.md` and the recent conversation, and the switch is noted in `decisions.log`.
+- On a hard rate limit mid-reply, the router writes the handoff itself and retries the same
+  message on the next agent.
+- If every coding agent is over its threshold, Ollama answers (chat only, no file edits).
+- After each reply that changed files, a git checkpoint is committed.
 
-Options for `run`: `--model haiku|sonnet|opus` pins the tier, `--type write_tests` sets
-the task type, `--path src/auth/x.py` declares files the task touches, `--repo DIR`.
-
-**Model tiers.** Rules first: `--model` wins; then anything matching `force_opus_if`
-(paths like `**/auth/**`, keywords like "security" or "migration") goes to opus; then task
-types (e.g. "write tests" goes to haiku). If nothing matches, Claude Haiku classifies the
-task, and below 0.85 confidence it runs on opus. The classifier alone never picks haiku.
-When in doubt, go up a tier.
+**Model tiers.** Rules first: `/model` (or `--model`) wins; then anything matching
+`force_opus_if` (paths like `**/auth/**`, keywords like "security" or "migration") goes to
+opus; then task types (e.g. "write tests" goes to haiku). If nothing matches, Claude Haiku
+classifies the task, and below 0.85 confidence it runs on opus. The classifier alone never
+picks haiku. When in doubt, go up a tier. Codex uses its matching models
+(haiku = `gpt-6-luna`, sonnet = `gpt-6.2-sol`, opus = `gpt-6.2-astra`).
 
 Every decision is logged to `.agent_router/audit.jsonl`.
 

@@ -142,3 +142,45 @@ OpenCode). So Ollama appears in the `start` menu as a plain chat (`ollama run <m
 headless `run` never routes to it. It is configured under `ollama:` in `router.yaml`, not in
 `providers`.
 
+**D-023 Real Claude percentages (supersedes D-005).** Claude Code's headless stream
+(`-p --output-format stream-json --verbose`) includes a `rate_limit_event` whose
+`rate_limit_info.unifiedWindows` has `five_hour` and `seven_day` `utilization` (0..1) and
+`resetsAt`, the numbers `/usage` shows. Verified with a real call (18% / 17% at the time).
+The router saves them after every Claude reply in `~/.agent_router/usage_cache.json`
+(override with `AGENT_ROUTER_HOME`) and reads them back. The token-budget reader and
+`token_budget` setting are removed; thresholds are always percentages.
+`status --refresh` makes one tiny Haiku call to fetch fresh numbers. Usage windows are named
+`short` (5 h) and `long` (weekly) for every provider; `max` (default) uses the higher.
+
+**D-024 Chat mode is the default.** The user wants to talk to the router like a normal coding
+CLI and have work continue across agents. `agent-router` (or `chat`) runs a conversation in
+which each message goes to the current agent headlessly, continuing its session
+(`claude -p --resume <id>`, `codex exec resume <thread_id>`, both verified). The trade-off,
+accepted by the user: the agents' own UI extras (slash commands, live approvals) are not
+available inside the chat; `agent-router start` still opens the native apps.
+
+**D-025 Handoff timing.** Based on Anthropic's long-running-agent guidance (git commits plus
+a progress file) and practitioner advice (update after each meaningful step, hand off
+before the hard limit): the agent updates HANDOFF.md after each step that changes files;
+the router commits a git checkpoint after every reply that changed files (free); at
+`cap - warn_margin_percent` the router asks the agent once for a full handoff; the switch
+itself happens between replies; on a hard limit mid-reply the router writes the handoff
+from what it knows (no tokens). Plain questions trigger no HANDOFF.md update.
+
+**D-026 Codex permissions via `-c`.** `codex exec resume` accepts no `-s`/`-C`, so sandbox
+and approval settings are passed as `-c sandbox_mode=...` / `-c approval_policy=...`
+(verified valid values with codex 0.173.0) and the working directory is the process cwd.
+
+**D-027 `allow_all_commands` switch.** Building a website needs `npm`, `node` and so on, so
+Claude may run any shell command when this is on (template: on; code default: off; strict:
+ignored). `git push` still follows `allow_push`. Codex already runs commands freely inside
+its workspace sandbox.
+
+**D-028 `question` task type in the sonnet tier.** A real test sent "what is git?" to the
+top tier because no task type covered plain questions. The classifier can now label
+questions, which run on sonnet; force-opus rules still win.
+
+**D-029 Ollama is the chat fallback.** When every coding agent is over its threshold, the
+chat answers with `ollama run <model>` (prompt includes HANDOFF.md and recent conversation).
+It cannot edit files; headless `run` still never routes to Ollama (D-022).
+

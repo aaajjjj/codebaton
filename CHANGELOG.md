@@ -5,6 +5,12 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 ## [Unreleased]
 
 ### Added
+- Chat mode (default command): conversation that switches agents automatically at thresholds,
+  with `/use`, `/model`, `/status`, `/handoff`, `/new`.
+- Real usage percentages for Claude (reported with each reply) and `status --refresh`.
+- Pre-threshold handoff request; Ollama chat fallback; live progress lines.
+- `allow_web`, `allow_push`, `allow_all_commands` switches; interactive `start` menu.
+- Codex tiers mapped to gpt-6-luna / gpt-6.2-sol / gpt-6.2-astra.
 - v0: `agent-router init`, `run`, `status`.
 - Provider adapters for Claude Code (`claude -p`) and Codex (`codex exec`).
 - Usage readers for Claude Code and Codex local session logs, with a manual fallback.
