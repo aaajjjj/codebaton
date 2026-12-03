@@ -154,14 +154,18 @@ def test_install_shows_memory_and_asks_before_downloading(
     )
     (tmp_path / "router.yaml").write_text("ollama:\n  enabled: true\n", encoding="utf-8")
 
-    declined = CliRunner().invoke(app, ["install-model", "--repo", str(tmp_path)], input="n\n")
+    declined = CliRunner().invoke(
+        app, ["install-model", "qwen3:4b", "--repo", str(tmp_path)], input="n\n"
+    )
     assert declined.exit_code == 0
     out = declined.output
     assert "download size:    2.5 GB" in out and "memory needed:    ~8.6 GB" in out
     assert "18 GB total, 9.0 GB free right now" in out and "fits comfortably" in out
     assert "Nothing was downloaded" in out and fake_machine == []
 
-    accepted = CliRunner().invoke(app, ["install-model", "--repo", str(tmp_path)], input="y\n")
+    accepted = CliRunner().invoke(
+        app, ["install-model", "qwen3:4b", "--repo", str(tmp_path)], input="y\n"
+    )
     assert accepted.exit_code == 0, accepted.output
     assert fake_machine[0] == ["ollama", "pull", "qwen3:4b"]
     assert fake_machine[1][:3] == ["ollama", "create", "qwen3-4b-agent:latest"]
@@ -192,3 +196,58 @@ def test_install_rejects_models_with_too_small_context(
     )
     result = CliRunner().invoke(app, ["install-model", "qwen3:8b", "--repo", str(tmp_path)])
     assert result.exit_code == 2 and "40,960 tokens" in result.output and fake_machine == []
+
+
+NEEDS = {
+    "qwen3-coder:30b": 23.0,
+    "devstral:24b": 21.0,
+    "gpt-oss:20b": 16.5,
+    "qwen3:4b": 8.6,
+    "granite4:3b": 5.6,
+}
+
+
+def fake_estimate(name: str) -> lm.ModelEstimate:
+    need = NEEDS[name]
+    return lm.ModelEstimate(name, round(need * 0.6, 1), 131072, 1, 1, need)
+
+
+@pytest.mark.parametrize(
+    ("total", "recommended"),
+    [(18, "qwen3:4b"), (64, "qwen3-coder:30b"), (36, "gpt-oss:20b"), (8, "granite4:3b")],
+)
+def test_choices_recommend_strongest_that_fits(total: float, recommended: str) -> None:
+    rows = lm.choices(total, estimator=fake_estimate)
+    assert [r.name for r in rows if r.recommended] == [recommended]
+    assert [r.name for r in rows] == [name for name, _ in lm.CANDIDATES]
+
+
+def test_choices_survive_lookup_failures() -> None:
+    def broken(name: str) -> lm.ModelEstimate:
+        if name == "devstral:24b":
+            raise OSError("offline")
+        return fake_estimate(name)
+
+    rows = {r.name: r for r in lm.choices(18, estimator=broken)}
+    assert rows["devstral:24b"].fit == "unknown" and rows["devstral:24b"].estimate is None
+    assert rows["qwen3:4b"].recommended
+
+
+def test_install_without_name_shows_list_and_uses_choice(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fake_machine: list[list[str]]
+) -> None:
+    monkeypatch.setattr(
+        "agent_router.cli.choices", lambda total: lm.choices(total, estimator=fake_estimate)
+    )
+    monkeypatch.setattr("agent_router.cli.registry_estimate", fake_estimate)
+    # Enter = recommended (qwen3:4b on 18 GB), then "n" = don't download.
+    result = CliRunner().invoke(app, ["install-model", "--repo", str(tmp_path)], input="\nn\n")
+    out = result.output
+    assert "Your Mac: 18 GB total, 9.0 GB free right now" in out
+    assert "qwen3:4b" in out and "<- recommended" in out and "too big for this Mac" in out
+    assert "or type any Ollama model name" in out
+    assert "model:            qwen3:4b" in out and fake_machine == []
+    typed = CliRunner().invoke(
+        app, ["install-model", "--repo", str(tmp_path)], input="granite4:3b\nn\n"
+    )
+    assert "model:            granite4:3b" in typed.output

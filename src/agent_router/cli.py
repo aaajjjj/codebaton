@@ -44,6 +44,7 @@ from agent_router.local_models import (
     ModelEstimate,
     agent_variant_name,
     assess,
+    choices,
     free_memory_gb,
     load_estimate,
     modelfile,
@@ -488,11 +489,52 @@ def _memory_check(local_name: str, size_gb: float | None) -> bool:
     return typer.confirm("Load it anyway?", default=False)
 
 
+def _pick_model() -> str:
+    """Show the curated models, judged against this Mac, and let the user choose one."""
+    total = total_memory_gb()
+    free = free_memory_gb()
+    typer.echo("Checking models in the Ollama library (nothing is downloaded yet)...")
+    rows = choices(total)
+    free_text = f", {free:.1f} GB free right now" if free is not None else ""
+    typer.echo(f"\nYour Mac: {total:.0f} GB total{free_text}\n")
+    labels = {
+        "ok": "fits",
+        "tight": "tight",
+        "too_big": "too big for this Mac",
+        "unknown": "size unknown",
+    }
+    colors = {
+        "ok": typer.colors.GREEN,
+        "tight": typer.colors.YELLOW,
+        "too_big": typer.colors.RED,
+        "unknown": None,
+    }
+    default = 1
+    for i, row in enumerate(rows, 1):
+        sizes = (
+            f"{row.estimate.download_gb:4.1f} GB download, ~{row.estimate.need_gb:4.1f} GB running"
+            if row.estimate
+            else "sizes unavailable"
+        )
+        mark = "  <- recommended" if row.recommended else ""
+        default = i if row.recommended else default
+        typer.secho(
+            f"  {i}) {row.name:<16} {sizes}   {labels[row.fit]:<20} ({row.note}){mark}",
+            fg=colors[row.fit],
+        )
+    typer.echo("  or type any Ollama model name\n")
+    raw = str(typer.prompt("Choose", default=str(default))).strip()
+    if raw.isdigit() and 1 <= int(raw) <= len(rows):
+        return rows[int(raw) - 1].name
+    return raw
+
+
 @app.command("install-model")
 def install_model(
     name: Annotated[
-        str, typer.Argument(help=f"Ollama model to install (default {RECOMMENDED_MODEL}).")
-    ] = RECOMMENDED_MODEL,
+        str | None,
+        typer.Argument(help="Ollama model to install. Leave out to pick from a list."),
+    ] = None,
     repo: RepoOpt = None,
 ) -> None:
     """Install a local model safely: shows download size and memory needed, then asks."""
@@ -504,6 +546,8 @@ def install_model(
             err=True,
         )
         raise typer.Exit(2)
+    if name is None:
+        name = _pick_model()
     typer.echo(f"Checking {name} in the Ollama library (nothing is downloaded yet)...")
     try:
         estimate = registry_estimate(name)

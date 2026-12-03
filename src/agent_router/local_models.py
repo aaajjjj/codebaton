@@ -281,6 +281,57 @@ def registry_estimate(name: str, context: int = AGENT_CONTEXT) -> ModelEstimate:
     )
 
 
+# -- curated choices --------------------------------------------------------------------------
+
+# Models known to fit Codex's ~64K-token prompt (max context >= 128K) and to support tools,
+# strongest first. Sizes are not hard-coded: each is estimated live for the user's machine.
+CANDIDATES: list[tuple[str, str]] = [
+    ("qwen3-coder:30b", "coding specialist"),
+    ("devstral:24b", "built for agent-style coding"),
+    ("gpt-oss:20b", "strong all-rounder"),
+    ("qwen3:4b", "small and capable (thinking model)"),
+    ("granite4:3b", "lightest"),
+]
+
+
+@dataclass(frozen=True)
+class Choice:
+    name: str
+    note: str
+    estimate: ModelEstimate | None
+    fit: str  # ok | tight | too_big | unknown (judged on total memory, not momentary free)
+    recommended: bool = False
+
+
+def choices(total_gb: float, estimator: Any = None) -> list[Choice]:
+    """Estimate every candidate (in parallel) and recommend the strongest that fits."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    estimate_fn = estimator or registry_estimate
+
+    def one(item: tuple[str, str]) -> tuple[str, str, ModelEstimate | None]:
+        try:
+            return item[0], item[1], estimate_fn(item[0])
+        except Exception:
+            return item[0], item[1], None
+
+    with ThreadPoolExecutor(max_workers=len(CANDIDATES)) as pool:
+        rows = list(pool.map(one, CANDIDATES))
+    result: list[Choice] = []
+    picked = False
+    for name, note, est in rows:
+        fit = assess(est.need_gb, total_gb, None).level if est else "unknown"
+        recommend = fit == "ok" and not picked
+        picked = picked or recommend
+        result.append(Choice(name, note, est, fit, recommend))
+    if not picked:  # nothing fits comfortably: suggest the smallest known one
+        sized = [c for c in result if c.estimate is not None]
+        if sized:
+            smallest = min(sized, key=lambda c: c.estimate.need_gb if c.estimate else 0.0)
+            result = [Choice(c.name, c.note, c.estimate, c.fit, c is smallest) for c in result]
+    return result
+
+
 # -- saved estimates and the Codex-ready variant ----------------------------------------------
 
 
