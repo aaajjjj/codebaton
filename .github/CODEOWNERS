@@ -1,0 +1,4 @@
+# Replace the placeholder with your GitHub username before going public, e.g.:
+# *  @your-github-username
+# Security-critical paths should always require owner review:
+# /src/agent_router/core/policy.py  @your-github-username

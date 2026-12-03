@@ -1,0 +1,144 @@
+# Decisions
+
+Decisions made while building v0, newest last. Each one is open to change; say so and it
+gets a new entry rather than a silent edit.
+
+## Plan (v0 build order)
+
+1. Discover real tool behaviour first: `claude --help`, `codex exec --help`, and the
+   on-disk log formats of both CLIs (see `docs/architecture.md`).
+2. Config + plug-in Protocols, then adapters, usage readers, executor.
+3. Core: budget, handoff, policy, model tier routing, router/orchestrator, audit.
+4. CLI (`init`, `run`, `status`), MCP stub.
+5. Tests (unit with fakes, integration with a fake executor in a temp git repo).
+6. Repo hygiene: CI, pre-commit, security docs.
+
+The brief asks to show the plan before writing code. The user explicitly said to start
+building without waiting (they were away overnight), so the plan is recorded here instead.
+
+---
+
+**D-001 Project location and name.** The package lives in `agent-router/` next to the
+architecture PDF. Distribution `agent-router`, import package `agent_router`, console
+script `agent-router` (the brief's `router init` / `router run` / `router status`).
+A bare `router` script was not added: the name is generic and likely to collide.
+
+**D-002 Environment.** A project-local `.venv` holds everything, including `uv` itself;
+nothing is installed globally. `uv.lock` pins every dependency.
+
+**D-003 Build backend: `uv_build`.** The brief's stack lists uv, not hatchling or
+setuptools, so the backend is uv's own. Build-time only.
+
+**D-004 Non-editable local installs.** On this macOS machine the editable-install `.pth`
+file kept receiving the `hidden` file flag, and Python 3.13+ ignores hidden `.pth` files,
+so `import agent_router` failed. `scripts/check.sh` therefore runs
+`uv run --no-editable --reinstall-package agent-router`, which also satisfies the brief's
+"tests run against the installed package". CI (Linux) uses a plain `uv sync --locked`.
+
+**D-005 Claude usage is token-based.** Claude Code's logs
+(`~/.claude/projects/*/*.jsonl`) contain per-message token usage but no percent-of-plan.
+Percent = tokens in the last `window_hours` / `usage.token_budget`. Cache reads are
+excluded (they are cheap and would dwarf everything else). Duplicate log lines for the same
+message are de-duplicated by `message.id` + `requestId`. Without a `token_budget` the
+router falls back to the manual run counter and says so in `status`. The right budget for
+a given plan is not published; calibrate it from your own usage.
+
+**D-006 Codex usage is exact.** Codex logs (`~/.codex/sessions/**/rollout-*.jsonl`)
+carry the server's `used_percent` for a primary (5 h) and secondary (weekly) window. The
+default takes the max of the two, since hitting either blocks work. Windows whose
+`resets_at` has passed count as 0%. Events with an empty `rate_limits` block are skipped
+(found by smoke-testing against real logs).
+
+**D-007 No `types-PyYAML`.** mypy is told to ignore missing stubs for `yaml` instead of
+adding a dependency not on the approved list. Easy to add later if wanted.
+
+**D-008 Codex flags verified, CLI not installed globally.** `codex` was not on PATH, so
+the official `@openai/codex@0.173.0` (the version in the local Codex cache) was fetched into
+a throwaway directory just to read `codex exec --help`. Notable: `codex exec` has no
+`--ask-for-approval`; the approval policy is passed as `-c approval_policy="never"`.
+
+**D-009 Profiles compile to native flags (verified).**
+| profile | Claude Code | Codex | human approval |
+|---|---|---|---|
+| overnight | `--permission-mode dontAsk`, file tools + allow-listed `Bash(...)` | `-s workspace-write -c approval_policy="never"` | none |
+| per_session | `--permission-mode acceptEdits`, same allow-list | same | once per `run` |
+| strict | `--permission-mode dontAsk`, file tools only (no shell) | same + network explicitly off | before every provider attempt |
+
+All profiles deny `git push`, `WebFetch` and `WebSearch` for Claude. No profile ever uses
+`bypassPermissions`, `--dangerously-*` or `danger-full-access`. With no TTY, approval
+defaults to "no" (pause, not proceed). The brief named profiles autonomous / per-session /
+per-task / org; v0 uses the `router.yaml` example's names (overnight / per_session /
+strict). Org-locked minimum profiles are deferred.
+
+**D-010 Handoff is enforced, not trusted.** The prompt tells the agent to rewrite
+HANDOFF.md and append to decisions.log. The router hashes both before the run; if the agent
+skipped either, the router writes them itself and logs `agent_skipped_handoff`. On a rate
+limit the router writes the handoff *before* switching provider.
+
+**D-011 Checkpoint commits keep hooks on.** `git commit` is run without `--no-verify` so
+gitleaks in pre-commit can block a checkpoint that would leak a secret. If a commit fails,
+the run continues and the audit log records `commit: null`.
+
+**D-012 Codex model tiers.** `init` reads the account's model list from
+`~/.codex/models_cache.json` (the Codex CLI's own cache; there is no list command). That
+file does not say which model is smallest, so instead of guessing, every tier uses the
+highest-priority model and only `reasoning_effort` varies (low / medium / high). The model
+list is written as a comment in `model_routing.yaml` for the user to pick lighter models.
+When no cache exists, the model is left empty and the CLI default is used.
+
+**D-013 Task type detection.** Plain-English tasks are matched to task types by phrase
+lists (`task_type_keywords` in `model_routing.yaml`), or given with `--type`. Force-opus
+keywords match word prefixes ("auth" also catches "authentication"): when in doubt, go up.
+The Haiku classifier only runs if no rule matches, is called through `claude -p --model
+haiku` (no direct model API, per the brief), and is capped at sonnet.
+
+**D-014 Gates.** `gates` in `router.yaml` is an optional list of commands run after a
+successful task. If one fails, the task is retried once on the next tier up. Empty by
+default; full eval harness is milestone 2.
+
+**D-015 Generic errors do not fail over.** Only rate limits switch providers (as the brief
+specifies). Any other failure writes the handoff, checkpoints and stops, so a broken task is
+not silently burned through every provider.
+
+**D-018 Codex tier models (supersedes D-012's "same model for every tier").** The user chose
+the mapping: top (= opus) `gpt-6.2-astra`, medium (= sonnet) `gpt-6.2-sol`, light (= haiku)
+`gpt-6-luna`, with reasoning effort high / medium / low. These are defaults in
+`discovery.py`, checked against the account's model list at `init`; a missing model falls
+back to the account's highest-priority model (go up, never down). Users edit
+`model_routing.yaml` to change them.
+
+**D-016 License: MIT.** Placeholder choice so the repo is publishable; change freely.
+
+**D-017 Release workflow deferred.** The brief lists `release.yml` in the layout but also
+says the release workflow and badges come before going public, not in v0. Not created yet.
+
+**D-019 Claude threshold 50%.** The user set Claude's default cap to 50% (was 70%): once
+Claude is over half its window, work goes to Codex. Changed in the `init` template and the
+example config.
+
+**D-020 Web and push are switches, on for personal use.** The user wants agents to browse
+the web and push. Rather than removing the guard, `router.yaml` has `allow_web` and
+`allow_push`: default false in code (safe if the repo goes public), true in the `init`
+template. Claude: `WebFetch`/`WebSearch`/`Bash(git push:*)` move from disallowed to
+allowed. Codex: `-c web_search="live"` and `-c sandbox_workspace_write.network_access=true`
+(push needs the network too). Both keys were verified by running codex 0.173.0 with an
+empty `CODEX_HOME`: invalid values are rejected with the list of valid ones. The strict
+profile ignores both switches. Still never: `--dangerously-*`, `bypassPermissions`,
+`danger-full-access`.
+
+**D-021 Interactive launcher (`agent-router start`, or bare `agent-router`).** The user
+wants to pick an agent and then use that CLI's full native power. `start` shows each
+agent's live usage against its threshold, recommends the first one under cap, then hands the
+terminal to the real interactive CLI (`claude "<prompt>"`, `codex -C <repo> [--search]
+"<prompt>"`, `ollama run <model>`). The starting prompt only points the agent at AGENTS.md
+and HANDOFF.md and asks it to update them before finishing; nothing else is forced. Choosing
+an over-cap agent asks for confirmation. Afterwards the router offers a git checkpoint.
+Interactive sessions don't use the permission profiles: the user is present and the CLI asks
+for approval itself.
+
+**D-022 Ollama is launcher-only in v0.** The brief puts the Ollama adapter out of scope for
+v0 and notes that a bare Ollama model has no file or shell tools (it needs a harness such as
+OpenCode). So Ollama appears in the `start` menu as a plain chat (`ollama run <model>`), but
+headless `run` never routes to it. It is configured under `ollama:` in `router.yaml`, not in
+`providers`.
+
