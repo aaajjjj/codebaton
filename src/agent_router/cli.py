@@ -48,10 +48,13 @@ from agent_router.local_models import (
     free_memory_gb,
     load_estimate,
     modelfile,
+    ollama_running,
     registry_estimate,
     rough_estimate,
     save_estimate,
     set_router_model,
+    start_ollama_server,
+    stop_ollama_server,
     total_memory_gb,
 )
 from agent_router.plugins.base import RunContext, Task
@@ -151,7 +154,7 @@ RepoOpt = Annotated[Path | None, typer.Option("--repo", help="Repository (defaul
 def _default(ctx: typer.Context) -> None:
     """Bare `agent-router` opens an agent session (same as `agent-router start`)."""
     if ctx.invoked_subcommand is None:
-        start(task=None, agent=None, model=None, repo=None)
+        start(task=None, agent=None, model=None, chat=False, repo=None)
 
 
 def _print_usage(usages: list[ProviderUsage]) -> None:
@@ -233,6 +236,10 @@ def start(
         str | None,
         typer.Option("--model", "-m", help="Start on a tier: haiku, sonnet or opus."),
     ] = None,
+    chat: Annotated[
+        bool,
+        typer.Option("--chat", help="Ollama only: plain chat (answers in seconds, no file edits)."),
+    ] = False,
     repo: RepoOpt = None,
 ) -> None:
     """Show usage and open the recommended agent's real CLI (the default command)."""
@@ -310,7 +317,9 @@ def start(
             if model and name in known
             else ("", None)
         )
-        via_codex = name == "ollama" and shutil.which("codex") is not None
+        mode = "chat" if chat else (config.ollama.mode if config.ollama else "agent")
+        via_codex = name == "ollama" and mode == "agent" and shutil.which("codex") is not None
+        server = None
         if name == "ollama":
             local = (config.ollama.model if config.ollama else None) or (
                 ollama.models[0] if ollama.models else ""
@@ -327,6 +336,19 @@ def start(
                     git_checkpoint=config.git_checkpoint,
                 ),
             )
+            server = start_ollama_server(root / STATE_DIR / "ollama.log")
+            if server is None and not ollama_running():
+                typer.secho(
+                    "Could not start Ollama. Try: ollama serve", fg=typer.colors.RED, err=True
+                )
+                raise typer.Exit(1)
+            if via_codex:
+                typer.secho(
+                    "Local model via Codex: the first reply takes about a minute, because "
+                    "Codex sends ~47K tokens of instructions. For instant answers: "
+                    "agent-router use ollama --chat",
+                    fg=typer.colors.YELLOW,
+                )
         prompt = session_prompt(task, takeover_from) if name != "ollama" or via_codex else ""
         argv = launch_argv(
             name,
@@ -360,6 +382,9 @@ def start(
             raise typer.Exit(127) from exc
         except KeyboardInterrupt:
             code = 130
+        finally:
+            if name == "ollama":
+                stop_ollama_server(server)  # only stops a server this session started
         audit.record("session_end", provider=name, exit_code=code)
 
         # Default behaviour after every session: save a checkpoint (free, no tokens).
@@ -420,15 +445,19 @@ def use(
         str | None,
         typer.Option("--model", "-m", help="Start on a tier: haiku, sonnet or opus."),
     ] = None,
+    chat: Annotated[
+        bool,
+        typer.Option("--chat", help="Ollama only: plain chat (answers in seconds, no file edits)."),
+    ] = False,
     repo: RepoOpt = None,
 ) -> None:
-    """Open a specific agent: agent-router use claude | codex | ollama."""
+    """Open a specific agent: agent-router use claude | codex | ollama [--chat]."""
     if agent.lower() not in AGENT_ALIASES:
         typer.secho(
             f"Unknown agent '{agent}'. Use: claude, codex or ollama.", fg=typer.colors.RED, err=True
         )
         raise typer.Exit(2)
-    start(task=task, agent=AGENT_ALIASES[agent.lower()], model=model, repo=repo)
+    start(task=task, agent=AGENT_ALIASES[agent.lower()], model=model, chat=chat, repo=repo)
 
 
 def ollama_models_gb() -> dict[str, float]:
@@ -572,13 +601,20 @@ def install_model(
         typer.echo("Nothing was downloaded.")
         raise typer.Exit(0)
 
+    server = start_ollama_server(_repo(repo) / STATE_DIR / "ollama.log")
+    try:
+        _pull_and_prepare(name, estimate, _repo(repo))
+    finally:
+        stop_ollama_server(server)
+
+
+def _pull_and_prepare(name: str, estimate: ModelEstimate, root: Path) -> None:
     if subprocess.run(["ollama", "pull", name], check=False).returncode != 0:
         typer.secho(
             "Download failed; run the command again to resume.", fg=typer.colors.RED, err=True
         )
         raise typer.Exit(1)
     variant = agent_variant_name(name)
-    root = _repo(repo)
     state = root / STATE_DIR
     state.mkdir(parents=True, exist_ok=True)
     spec = state / "Modelfile.agent"

@@ -281,6 +281,91 @@ def registry_estimate(name: str, context: int = AGENT_CONTEXT) -> ModelEstimate:
     )
 
 
+# -- on-demand Ollama server --------------------------------------------------------------------
+
+OLLAMA_URL = "http://127.0.0.1:11434"
+# Same settings Homebrew's service uses; the memory estimate assumes the q8_0 KV cache.
+SERVER_ENV = {"OLLAMA_FLASH_ATTENTION": "1", "OLLAMA_KV_CACHE_TYPE": "q8_0"}
+
+
+def ollama_running(timeout: float = 1.0) -> bool:
+    try:
+        _get(f"{OLLAMA_URL}/api/version", {}, timeout=timeout)
+        return True
+    except OSError:
+        return False
+
+
+def start_ollama_server(log_path: Path, wait_seconds: float = 20) -> subprocess.Popen[bytes] | None:
+    """Start `ollama serve` for this session if no server is running. Returns the process we
+    started (to stop later), or None if one was already running or it could not start."""
+    import os
+    import time
+
+    if ollama_running():
+        return None
+    log_path.parent.mkdir(parents=True, exist_ok=True)
+    log = log_path.open("ab")
+    try:
+        proc = subprocess.Popen(
+            ["ollama", "serve"],
+            stdout=log,
+            stderr=log,
+            env={**os.environ, **SERVER_ENV},
+            start_new_session=True,  # not tied to the terminal; we stop it ourselves
+        )
+    except OSError:
+        log.close()
+        return None
+    deadline = time.monotonic() + wait_seconds
+    while time.monotonic() < deadline:
+        if ollama_running(timeout=0.5):
+            return proc
+        if proc.poll() is not None:
+            return None
+        time.sleep(0.3)
+    return proc
+
+
+def stop_ollama_server(proc: subprocess.Popen[bytes] | None) -> None:
+    if proc is None or proc.poll() is not None:
+        return
+    proc.terminate()
+    try:
+        proc.wait(timeout=10)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+
+
+def models_dir() -> Path:
+    import os
+
+    return Path(os.environ.get("OLLAMA_MODELS", Path.home() / ".ollama" / "models"))
+
+
+def installed_models(root: Path | None = None) -> list[str]:
+    """Installed model names, read from Ollama's manifest folders (no server needed).
+
+    Layout: <dir>/<registry>/<namespace>/<model>/<tag>, where <dir> is ``manifests`` (pulled
+    models) or ``manifests-v2`` (newer Ollama; entries are symlinks into ``blobs``, and models
+    made with ``ollama create`` live only here). The "library" namespace is left out of the
+    name, as ``ollama list`` does.
+    """
+    base = root or models_dir()
+    names: set[str] = set()
+    for folder in ("manifests", "manifests-v2"):
+        top = base / folder
+        if not top.is_dir():
+            continue
+        for tag_file in top.glob("*/*/*/*"):
+            if not (tag_file.is_file() or tag_file.is_symlink()):
+                continue
+            namespace, model, tag = tag_file.parts[-3], tag_file.parts[-2], tag_file.parts[-1]
+            prefix = "" if namespace == "library" else f"{namespace}/"
+            names.add(f"{prefix}{model}:{tag}")
+    return sorted(names)
+
+
 # -- curated choices --------------------------------------------------------------------------
 
 # Models known to fit Codex's ~64K-token prompt (max context >= 128K) and to support tools,

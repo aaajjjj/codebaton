@@ -271,3 +271,18 @@ Ollama registry is a GGUF data file. Changes:
   support, ~8.6 GB running at 64K. qwen3:8b (40,960) and qwen2.5-coder:7b (32,768) cannot hold
   Codex's prompt. gpt-oss-20b estimates 16.5 GB (too_big), consistent with the freeze.
 
+**D-040 Lightest local model, chat mode, Ollama on demand.** qwen3:4b ran fully on the GPU
+(8.0 GB, close to the 8.6 GB estimate) but "who are you" still took 5+ min: the log shows Codex
+sends ~47K tokens of instructions and this GPU processes ~150 tokens/s, so the reply cannot
+start until that is read. Changes:
+- qwen3:4b removed; `llama3.2:1b` installed (1.3 GB, 131K max context, ~3.5 GB running; 3.0 GB
+  measured). Through Codex it answered "who are you" in 78 s; as plain chat in ~1 s.
+- `ollama.mode: agent | chat` in router.yaml and `--chat` on `use`/`start`: chat runs
+  `ollama run` (instant, no file edits); agent runs through Codex (edits code, slow first reply,
+  with a warning shown before opening).
+- Ollama no longer runs as an always-on background service (`brew services stop ollama`). The
+  router starts `ollama serve` when an Ollama session or install needs it and stops it
+  afterwards (only if it started it). Installed models are read from Ollama's manifest folders,
+  including the newer `manifests-v2` (symlinks; models made with `ollama create` live only
+  there), so the menu works while the server is off.
+

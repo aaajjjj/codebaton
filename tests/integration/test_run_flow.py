@@ -338,3 +338,27 @@ def test_help_explains_everyday_use() -> None:
     for args in (["--help"], ["-h"], ["help"]):
         out = CliRunner().invoke(app, args).output
         assert "agent-router use claude" in out and "agent-router status" in out
+
+
+def test_use_ollama_chat_starts_and_stops_server(
+    git_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _start_repo(git_repo, claude_percent=10)
+    with (git_repo / "router.yaml").open("a", encoding="utf-8") as fh:
+        fh.write("ollama:\n  enabled: true\n  model: llama3.2:1b\n")
+    monkeypatch.setattr("agent_router.launcher.shutil.which", lambda b: "/x")
+    monkeypatch.setattr("agent_router.cli.detect_ollama", lambda: OllamaInfo(True, ["llama3.2:1b"]))
+    monkeypatch.setattr("agent_router.cli._memory_check", lambda name, size: True)
+    events: list[str] = []
+    monkeypatch.setattr(
+        "agent_router.cli.start_ollama_server", lambda log: events.append("start") or "proc"
+    )
+    monkeypatch.setattr(
+        "agent_router.cli.stop_ollama_server", lambda proc: events.append(f"stop:{proc}")
+    )
+    launched: list[list[str]] = []
+    monkeypatch.setattr("agent_router.cli._run_agent", lambda argv, cwd: launched.append(argv) or 0)
+    result = CliRunner().invoke(app, ["use", "ollama", "--chat", "--repo", str(git_repo)])
+    assert result.exit_code == 0, result.output
+    assert launched == [["ollama", "run", "llama3.2:1b"]]
+    assert events == ["start", "stop:proc"]

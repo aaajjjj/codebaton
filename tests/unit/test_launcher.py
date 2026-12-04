@@ -182,3 +182,13 @@ def test_ollama_model_not_downloaded_is_unavailable() -> None:
         which=everything,
     )
     assert ok[0].available
+
+
+def test_ollama_chat_mode_label() -> None:
+    menu = build_menu(
+        [],
+        cfg(ollama=OllamaConfig(model="llama3.2:1b", mode="chat")),
+        OllamaInfo(True, ["llama3.2:1b"]),
+        which=everything,
+    )
+    assert "chat (answers in seconds" in menu[0].label and menu[0].available

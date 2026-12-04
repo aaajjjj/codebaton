@@ -251,3 +251,65 @@ def test_install_without_name_shows_list_and_uses_choice(
         app, ["install-model", "--repo", str(tmp_path)], input="granite4:3b\nn\n"
     )
     assert "model:            granite4:3b" in typed.output
+
+
+def test_installed_models_read_from_disk(tmp_path: Path) -> None:
+    for parts in [
+        ("registry.ollama.ai", "library", "llama3.2", "1b"),
+        ("registry.ollama.ai", "library", "llama3.2-1b-agent", "latest"),
+        ("registry.ollama.ai", "someone", "coder", "7b"),
+    ]:
+        f = tmp_path.joinpath("manifests", *parts)
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text("{}", encoding="utf-8")
+    assert sorted(lm.installed_models(tmp_path)) == [
+        "llama3.2-1b-agent:latest",
+        "llama3.2:1b",
+        "someone/coder:7b",
+    ]
+    assert lm.installed_models(tmp_path / "missing") == []
+
+
+def test_server_not_started_when_already_running(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(lm, "ollama_running", lambda timeout=1.0: True)
+    assert lm.start_ollama_server(tmp_path / "log") is None
+    lm.stop_ollama_server(None)  # no-op
+
+
+def test_server_started_and_stopped(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    state = {"up": False, "terminated": False}
+
+    class FakeProc:
+        def poll(self) -> int | None:
+            return 0 if state["terminated"] else None
+
+        def terminate(self) -> None:
+            state["terminated"] = True
+
+        def wait(self, timeout: float) -> int:
+            return 0
+
+    def fake_popen(argv: list[str], **kw: object) -> FakeProc:
+        assert argv == ["ollama", "serve"]
+        assert kw["env"]["OLLAMA_KV_CACHE_TYPE"] == "q8_0"  # type: ignore[index]
+        state["up"] = True
+        return FakeProc()
+
+    monkeypatch.setattr(lm, "ollama_running", lambda timeout=1.0: state["up"])
+    monkeypatch.setattr(lm.subprocess, "Popen", fake_popen)
+    proc = lm.start_ollama_server(tmp_path / "log")
+    assert proc is not None
+    lm.stop_ollama_server(proc)  # type: ignore[arg-type]
+    assert state["terminated"]
+
+
+def test_installed_models_include_manifests_v2_symlinks(tmp_path: Path) -> None:
+    blob = tmp_path / "blobs" / "sha256-abc"
+    blob.parent.mkdir(parents=True)
+    blob.write_text("{}", encoding="utf-8")
+    link = tmp_path / "manifests-v2" / "ollama.com" / "library" / "llama3.2-1b-agent" / "latest"
+    link.parent.mkdir(parents=True)
+    link.symlink_to("../../../../blobs/sha256-abc")
+    assert lm.installed_models(tmp_path) == ["llama3.2-1b-agent:latest"]

@@ -23,7 +23,6 @@ from __future__ import annotations
 import json
 import shlex
 import shutil
-import subprocess
 import sys
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -59,18 +58,13 @@ class OllamaInfo:
 
 
 def detect_ollama(which: Callable[[str], str | None] | None = None) -> OllamaInfo:
+    """Is Ollama installed, and which models are on disk (works while the server is off)."""
+    from agent_router.local_models import installed_models
+
     which = which or shutil.which
     if which("ollama") is None:
         return OllamaInfo(False, [])
-    try:
-        out = subprocess.run(
-            ["ollama", "list"], capture_output=True, text=True, timeout=10, check=False
-        ).stdout
-    except (OSError, subprocess.TimeoutExpired):
-        return OllamaInfo(True, [])
-    # `ollama list` prints a header row, then "NAME  ID  SIZE  MODIFIED" per model.
-    models = [line.split()[0] for line in out.splitlines()[1:] if line.strip()]
-    return OllamaInfo(True, models)
+    return OllamaInfo(True, installed_models())
 
 
 def build_menu(
@@ -113,8 +107,16 @@ def build_menu(
                 f"ollama       [{model} not installed: run 'agent-router install-model']",
                 False,
             )
+        elif config.ollama.mode == "chat":
+            label, ok = (
+                f"ollama       local model {model}, chat (answers in seconds, no edits)",
+                True,
+            )
         elif which("codex") is not None:
-            label, ok = f"ollama       local model {model} via Codex, free (edits code)", True
+            label, ok = (
+                f"ollama       local model {model} via Codex (edits code; first reply ~1 min)",
+                True,
+            )
         else:
             label, ok = f"ollama       local model {model}, free (chat only: install codex)", True
         recommend = ok and not recommended_set

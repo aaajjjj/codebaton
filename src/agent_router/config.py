@@ -61,7 +61,11 @@ class OllamaConfig(_Strict):
     """Local models via Ollama. Interactive launcher only in v0 (no headless routing)."""
 
     enabled: bool = True
-    model: str | None = None  # None = first model from `ollama list`
+    model: str | None = None  # None = first installed model
+    # agent: runs through Codex's agent (edits code; first reply takes ~1 min on a laptop
+    #        because Codex sends ~47K tokens of instructions). chat: plain `ollama run`
+    #        conversation, answers in seconds, cannot edit files.
+    mode: Literal["agent", "chat"] = "agent"
 
 
 class RouterConfig(_Strict):
