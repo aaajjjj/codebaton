@@ -1,19 +1,23 @@
 # HANDOFF
 
 ## Goal
-Finish v0 of agent-router and let the user try it: chat with agents and switch between
-Claude, Codex and Ollama by threshold or by hand.
+agent-router v0: open the real Claude Code / Codex CLI with usage routing attached, and keep
+work going when an agent nears its threshold. Personal use first; open source / MCP later.
 
 ## Done
-- v0 core: router, budget, handoff, policy, model tiers, audit, CLI (init/status/run/start).
-- `agent-router` opens the real Claude Code / Codex CLI with session-only hooks (status bar,
-  checkpoints, handoff request, threshold warning) and offers a handover on exit.
-- Real usage percentages: Claude from its replies, Codex from its logs.
-- Verified end to end with real Claude and Codex (2026-12-03).
+- Native sessions with session-only hooks (status bar, checkpoints, handoff request,
+  threshold warning, handover on exit); `use`, `help`, auto-setup.
+- Real usage %: Claude from its replies/status line, Codex from its logs.
+- Local models: memory safety check, `install-model` picker, Ollama started on demand,
+  `--chat` mode. Installed: llama3.2:1b (+ llama3.2-1b-agent, 64K context).
+- Measured: local agent mode via Codex is slow on 18 GB (Codex sends ~47K tokens; 78 s first
+  reply with llama3.2:1b); chat mode answers in ~1 s. See docs/decisions.md D-038..D-040.
 
 ## Next
-- User tries `agent-router` in this repo: open Claude, watch the status bar, hand over to Codex.
-- Then milestone 2 (quality gates, style contract) per the architecture PDF.
+- User tests `agent-router use ollama --chat` and `agent-router use ollama`.
+- Milestone 2 (quality gates, style contract) per the architecture PDF.
+- Later: lighter local agent harness (e.g. OpenCode) so small models can edit code quickly.
 
 ## Open questions
-- Ollama is chat-only until an OpenCode harness is added.
+- End-of-session checkpoints commit everything uncommitted in the repo (by design); revisit
+  if that surprises users.
