@@ -15,12 +15,12 @@ work going when an agent nears its threshold. Personal use first; open source / 
   (D-046..D-048).
 
 ## Next
-- Owner: commit, rename the GitHub repo to `codebaton`, force-push the rewritten history
-  (design PDF removed). Backup: ~/Projects/agent-router-backup-20261205.bundle.
-- Owner: make the repo public, then the one-time setup in docs/releasing.md, then merge the
-  0.1.0 Release PR. Launch kit: ~/Projects/codebaton-launch-kit.md (not in the repo).
-- Milestone 2 (quality gates, style contract) per the local design brief (docs/design/).
-- Later: Gemini CLI provider, menu-bar widget, lighter local harness.
+- PAUSED (2026-12-05): 0.1.0 is on PyPI, repo public at aaajjjj/codebaton with branch
+  rules, release automation and an animated demo. The owner is dogfooding it on another
+  project; collect friction from that before changing anything.
+- Owner, optional: `/install-github-app` (subscription token, skip its workflow files) to
+  switch on Claude PR reviews; launch posts from ~/Projects/codebaton-launch-kit.md.
+- Then: milestone 2 (quality gates, style contract), Gemini CLI provider, menu-bar widget.
 
 ## Open questions
 - (none)
