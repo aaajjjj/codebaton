@@ -5,6 +5,8 @@ codebaton v0: open the real Claude Code / Codex CLI with usage routing attached,
 work going when an agent nears its threshold. Personal use first; open source / MCP later.
 
 ## Done
+- Local preview fix (2026-12-05): README image and demo links use relative asset paths
+  so unpushed visuals can render locally. User explicitly requested no push.
 - README visual refresh (2026-12-05): original SVG hero, quick navigation, and a taller
   full-width terminal demo with larger text and an explicit full-size link.
 - Native sessions with session-only hooks (status line, turn-only checkpoints, handoff

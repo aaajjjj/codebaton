@@ -1,6 +1,6 @@
 # codebaton
 
-![codebaton — Keep your momentum. Watch usage, save context, and continue with the next agent.](https://raw.githubusercontent.com/aaajjjj/codebaton/main/docs/assets/hero.svg)
+![codebaton — Keep your momentum. Watch usage, save context, and continue with the next agent.](docs/assets/hero.svg)
 
 **See your Claude Code and Codex limits live, and never lose your thread when one runs out.
 No proxy, no API keys: your own subscriptions, the official CLIs.**
@@ -14,12 +14,12 @@ No proxy, no API keys: your own subscriptions, the official CLIs.**
 
 ## See it in action
 
-<a href="https://raw.githubusercontent.com/aaajjjj/codebaton/main/docs/assets/demo.svg">
-  <img src="https://raw.githubusercontent.com/aaajjjj/codebaton/main/docs/assets/demo.svg" width="100%" alt="Animated codebaton terminal demo: usage, agent selection, threshold warnings, hand-over to Codex, and reporting">
+<a href="docs/assets/demo.svg">
+  <img src="docs/assets/demo.svg" width="100%" alt="Animated codebaton terminal demo: usage, agent selection, threshold warnings, hand-over to Codex, and reporting">
 </a>
 
 *Usage → agent selection → threshold warning → hand-over → report.
-[Open the full-size demo](https://raw.githubusercontent.com/aaajjjj/codebaton/main/docs/assets/demo.svg).*
+[Open the full-size demo](docs/assets/demo.svg).*
 
 ## Keep coding across limits
 
@@ -81,7 +81,7 @@ on the roadmap.
 
 ![codebaton component diagram: the CLI reads usage, the launcher opens Claude Code,
 Codex or Ollama, session hooks save checkpoints and handoff notes. Dashed boxes show the
-next milestones: quality gates, style contract, MCP server, light local harness.](https://raw.githubusercontent.com/aaajjjj/codebaton/main/docs/assets/architecture.svg)
+next milestones: quality gates, style contract, MCP server, light local harness.](docs/assets/architecture.svg)
 
 1. You run `codebaton` in a project.
 2. It reads each agent's usage and recommends the first one under its threshold.
