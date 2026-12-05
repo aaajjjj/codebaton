@@ -8,6 +8,9 @@ No proxy, no API keys: your own subscriptions, the official CLIs.**
 [![Python](https://img.shields.io/pypi/pyversions/codebaton)](https://pypi.org/project/codebaton/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](https://github.com/aaajjjj/codebaton/blob/main/LICENSE)
 
+![codebaton demo: live usage for Claude Code and Codex, the agent menu, and the status line
+turning from green to red as Claude passes its threshold](https://raw.githubusercontent.com/aaajjjj/codebaton/main/docs/assets/demo.svg)
+
 You're deep in a task with Claude Code and it says you've used most of your 5-hour limit.
 codebaton sees that coming. It shows each agent's usage against a threshold you choose,
 opens the agent that still has room, and passes the baton: the next agent picks up where the
