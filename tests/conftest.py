@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from agent_router.plugins.base import ExecResult, UsageReading
+from codebaton.plugins.base import ExecResult, UsageReading
 
 FIXTURES = Path(__file__).parent / "fixtures"
 # 2026-01-01T12:00:00Z: "now" for the static Claude fixture (5h window covers 07:00-12:00).

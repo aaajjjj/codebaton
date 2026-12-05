@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from agent_router.core.policy import (
+from codebaton.core.policy import (
     PolicyError,
     compile_flags,
     needs_attempt_approval,

@@ -7,7 +7,7 @@ by hand.
 
 ## Before 0.1.0 (development history)
 
-- `agent-router` opens the real Claude Code / Codex CLI with usage routing attached through
+- `codebaton` opens the real Claude Code / Codex CLI with usage routing attached through
   session-only hooks: status line, git checkpoint after every reply, handoff request near
   the threshold, warning over it, and an offer to continue in the next agent on exit.
 - Real usage percentages: Claude from its replies and status line, Codex from its local
@@ -20,5 +20,7 @@ by hand.
   native CLI flags, failover on rate limits and a JSONL audit log.
 - Warning before setting up outside a git repository; the repository root is used when
   started from a subfolder; `--version`.
+- Renamed to codebaton. `watch` (live usage with reset countdowns), `report` (JSON/CSV),
+  organisation policy file, Claude PR reviews.
 - CI: ruff, mypy, pytest on Python 3.11 to 3.13, pip-audit, gitleaks, CodeQL, OpenSSF
   Scorecard; Dependabot; automated releases with Trusted Publishing.

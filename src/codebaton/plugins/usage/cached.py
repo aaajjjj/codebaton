@@ -2,7 +2,7 @@
 
 Used for Claude Code: its replies carry the account's five-hour and weekly utilization, which
 the router stores after every call. Until the first call there is nothing cached, and the
-budget manager falls back to the manual counter (``agent-router status --refresh`` makes one
+budget manager falls back to the manual counter (``codebaton status --refresh`` makes one
 tiny call to fetch real numbers).
 """
 
@@ -12,8 +12,8 @@ import time
 from collections.abc import Callable
 from typing import Literal
 
-from agent_router.core.usage_cache import UsageCache
-from agent_router.plugins.base import UsageReading
+from codebaton.core.usage_cache import UsageCache
+from codebaton.plugins.base import UsageReading
 
 Window = Literal["short", "long", "max"]
 

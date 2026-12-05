@@ -3,9 +3,9 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from agent_router.plugins.base import ExecResult, RunContext, RunStatus, Task, UsageWindow
-from agent_router.plugins.providers.claude_code import ClaudeCodeAdapter
-from agent_router.plugins.providers.codex import CodexAdapter
+from codebaton.plugins.base import ExecResult, RunContext, RunStatus, Task, UsageWindow
+from codebaton.plugins.providers.claude_code import ClaudeCodeAdapter
+from codebaton.plugins.providers.codex import CodexAdapter
 from tests.conftest import FakeExecutor, claude_rate_limited, claude_stream
 
 

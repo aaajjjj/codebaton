@@ -12,7 +12,7 @@ from pathlib import Path
 AGENTS_FILE = "AGENTS.md"
 HANDOFF_FILE = "HANDOFF.md"
 DECISIONS_FILE = "decisions.log"
-STATE_DIR = ".agent_router"
+STATE_DIR = ".codebaton"
 BASELINE_FILE = "baseline.json"
 DELETED = "<deleted>"
 

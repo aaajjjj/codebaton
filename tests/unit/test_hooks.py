@@ -6,9 +6,9 @@ import json
 import subprocess
 from pathlib import Path
 
-from agent_router.core.handoff import HandoffStore
-from agent_router.core.usage_cache import UsageCache
-from agent_router.hooks import (
+from codebaton.core.handoff import HandoffStore
+from codebaton.core.usage_cache import UsageCache
+from codebaton.hooks import (
     WRAP_UP_REASON,
     SessionState,
     claude_stop,
@@ -18,7 +18,7 @@ from agent_router.hooks import (
     save_session,
     statusline,
 )
-from agent_router.plugins.base import UsageReading, UsageWindow
+from codebaton.plugins.base import UsageReading, UsageWindow
 
 FAR_FUTURE = 4102444800
 
@@ -53,7 +53,7 @@ def test_statusline_levels_and_cache(tmp_path: Path) -> None:
     claude_session(tmp_path)
     cache = UsageCache(tmp_path / "cache.json")
     assert statusline(tmp_path, status_json(31), cache) == (
-        "router · Claude · 5h 31% · wk 19% / 50% · next: Codex"
+        "baton · Claude · 5h 31% · wk 19% / 50% · next: Codex"
     )
     assert statusline(tmp_path, status_json(47), cache).endswith("near threshold")
     over = statusline(tmp_path, status_json(52), cache)
@@ -63,7 +63,7 @@ def test_statusline_levels_and_cache(tmp_path: Path) -> None:
 
 
 def test_statusline_without_usage_or_session(tmp_path: Path) -> None:
-    assert statusline(tmp_path, "{}") == "agent-router"  # no session file
+    assert statusline(tmp_path, "{}") == "codebaton"  # no session file
     claude_session(tmp_path)
     assert "usage n/a" in statusline(tmp_path, "{}", UsageCache(tmp_path / "c.json"))
     assert "usage n/a" in statusline(tmp_path, "not json", UsageCache(tmp_path / "c.json"))
@@ -80,10 +80,10 @@ def cache_at(repo: Path, percent: float) -> UsageCache:
 
 def test_stop_hook_checkpoints_changed_files(git_repo: Path) -> None:
     claude_session(git_repo)
-    (git_repo / ".gitignore").write_text(".agent_router/\ncache.json\n", encoding="utf-8")
+    (git_repo / ".gitignore").write_text(".codebaton/\ncache.json\n", encoding="utf-8")
     (git_repo / "index.html").write_text("<h1>hi</h1>", encoding="utf-8")
     assert claude_stop(git_repo, "{}", cache_at(git_repo, 10)) == {}
-    assert git_log(git_repo)[0] == "chore(agent-router): checkpoint (claude_code)"
+    assert git_log(git_repo)[0] == "chore(codebaton): checkpoint (claude_code)"
 
 
 def test_stop_hook_asks_for_handoff_once_near_threshold(git_repo: Path) -> None:
@@ -135,12 +135,12 @@ def codex_session(repo: Path) -> None:
 
 def test_codex_notify_checkpoints_and_warns_once_per_level(git_repo: Path) -> None:
     codex_session(git_repo)
-    (git_repo / ".gitignore").write_text(".agent_router/\n", encoding="utf-8")
+    (git_repo / ".gitignore").write_text(".codebaton/\n", encoding="utf-8")
     sent: list[str] = []
     event = json.dumps({"type": "agent-turn-complete"})
     (git_repo / "a.txt").write_text("x", encoding="utf-8")
     codex_notify(git_repo, event, FixedCodex(20), sent.append)  # type: ignore[arg-type]
-    assert sent == [] and git_log(git_repo)[0] == "chore(agent-router): checkpoint (codex)"
+    assert sent == [] and git_log(git_repo)[0] == "chore(codebaton): checkpoint (codex)"
     codex_notify(git_repo, event, FixedCodex(46), sent.append)  # type: ignore[arg-type]
     codex_notify(git_repo, event, FixedCodex(47), sent.append)  # type: ignore[arg-type]
     assert len(sent) == 1 and "near its threshold" in sent[0]
@@ -173,8 +173,8 @@ def test_main_never_raises(tmp_path: Path) -> None:
 def test_codex_notify_for_local_model_only_checkpoints(git_repo: Path) -> None:
     save_session(git_repo, SessionState(agent="ollama", cap=100, warn_margin=0, next_agent=None))
     HandoffStore(git_repo).save_baseline()
-    (git_repo / ".gitignore").write_text(".agent_router/\n", encoding="utf-8")
+    (git_repo / ".gitignore").write_text(".codebaton/\n", encoding="utf-8")
     (git_repo / "b.txt").write_text("y", encoding="utf-8")
     sent: list[str] = []
     codex_notify(git_repo, "{}", FixedCodex(99), sent.append)  # type: ignore[arg-type]
-    assert sent == [] and git_log(git_repo)[0] == "chore(agent-router): checkpoint (ollama)"
+    assert sent == [] and git_log(git_repo)[0] == "chore(codebaton): checkpoint (ollama)"

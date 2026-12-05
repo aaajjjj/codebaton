@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 
-from agent_router.plugins.base import ExecResult, RunStatus
+from codebaton.plugins.base import ExecResult, RunStatus
 
 # Phrases the official CLIs print when a subscription window or API rate limit is hit.
 # Matching is deliberately broad: a false positive only causes a failover, which is safe.

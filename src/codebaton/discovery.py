@@ -1,4 +1,4 @@
-"""Discover the Codex models available to this account, for ``agent-router init``.
+"""Discover the Codex models available to this account, for ``codebaton init``.
 
 The Codex CLI caches the account's model list in ``~/.codex/models_cache.json``
 (``models[].slug``, ``visibility``, ``priority``, ``supported_reasoning_levels[].effort``).

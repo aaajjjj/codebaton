@@ -13,7 +13,7 @@ scripts/check.sh           # ruff format, ruff lint, mypy, pytest
 - Tests first, small commits, one component at a time.
 - Synthetic test data only. Never commit real logs, keys or config.
 - New dependencies need a reason in the PR and an entry in `docs/decisions.md`.
-- New capability? Add a plug-in behind an interface in `src/agent_router/plugins/base.py`
+- New capability? Add a plug-in behind an interface in `src/codebaton/plugins/base.py`
   rather than changing the core.
 - Record non-obvious decisions in `docs/decisions.md`.
 
@@ -30,6 +30,13 @@ docs: / test: / refactor: / chore: / ci:  -> no release on their own
 ```
 
 Pull requests are squash-merged, so the PR title must follow the same format.
+
+## Reviews
+
+The maintainer reviews and merges every pull request (`.github/CODEOWNERS`). Claude also
+reviews pull requests from the maintainer and collaborators automatically, and answers when
+one of them writes `@claude` in a comment (`.github/workflows/claude.yml`). Pull requests
+from forks are not sent to Claude automatically; the maintainer reviews those directly.
 
 ## Architecture diagram
 

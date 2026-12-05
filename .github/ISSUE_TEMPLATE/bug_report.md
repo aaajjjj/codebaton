@@ -8,8 +8,8 @@ labels: bug
 
 **Steps to reproduce**
 
-**Environment**: OS, Python version, `agent-router` version, `claude --version`, `codex --version`
+**Environment**: OS, Python version, `codebaton` version, `claude --version`, `codex --version`
 
-**Audit log excerpt** (`.agent_router/audit.jsonl`; check it contains no secrets first)
+**Audit log excerpt** (`.codebaton/audit.jsonl`; check it contains no secrets first)
 
 > Security issue? Do not open a public issue. See SECURITY.md.

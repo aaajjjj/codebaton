@@ -18,8 +18,8 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from agent_router.core.usage_cache import claude_windows_from_event
-from agent_router.plugins.base import (
+from codebaton.core.usage_cache import claude_windows_from_event
+from codebaton.plugins.base import (
     Executor,
     ProgressCallback,
     RunContext,
@@ -28,7 +28,7 @@ from agent_router.plugins.base import (
     Task,
     UsageWindow,
 )
-from agent_router.plugins.providers._common import RATE_LIMIT_PATTERNS, classify, tail
+from codebaton.plugins.providers._common import RATE_LIMIT_PATTERNS, classify, tail
 
 
 class ClaudeCodeAdapter:

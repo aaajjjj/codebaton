@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-from agent_router.core.budget import ProviderUsage
-from agent_router.core.router import select_provider
+from codebaton.core.budget import ProviderUsage
+from codebaton.core.router import select_provider
 
 
 def usage(name: str, percent: float, cap: float, exhausted: bool = False) -> ProviderUsage:

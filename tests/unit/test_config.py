@@ -5,9 +5,9 @@ from pathlib import Path
 
 import pytest
 
-from agent_router.config import ConfigError, load_model_routing, load_router_config
-from agent_router.core.audit import AuditLog
-from agent_router.discovery import codex_tiers, discover_codex_models
+from codebaton.config import ConfigError, load_model_routing, load_router_config
+from codebaton.core.audit import AuditLog
+from codebaton.discovery import codex_tiers, discover_codex_models
 
 EXAMPLE = Path(__file__).parents[2] / "examples" / "router.example.yaml"
 
@@ -59,7 +59,7 @@ def test_invalid_configs(tmp_path: Path, text: str) -> None:
 
 
 def test_missing_router_yaml(tmp_path: Path) -> None:
-    with pytest.raises(ConfigError, match="agent-router init"):
+    with pytest.raises(ConfigError, match="codebaton init"):
         load_router_config(tmp_path / "router.yaml")
 
 

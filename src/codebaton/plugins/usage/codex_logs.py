@@ -16,7 +16,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any, Literal
 
-from agent_router.plugins.base import UsageReading
+from codebaton.plugins.base import UsageReading, UsageWindow
 
 DEFAULT_PATH = Path.home() / ".codex" / "sessions"
 
@@ -34,10 +34,9 @@ class CodexLogsReader:
         self.now = now
         self.max_files = max_files
 
-    def used(self, window_hours: float) -> UsageReading:
-        # window_hours is unused: Codex reports its own windows.
+    def _latest(self) -> tuple[str, dict[str, Any]] | None:
         if not self.path.exists():
-            return UsageReading(None, "codex_logs", f"no Codex session logs at {self.path}")
+            return None
         files = sorted(
             self.path.rglob("rollout-*.jsonl"), key=lambda p: p.stat().st_mtime, reverse=True
         )
@@ -46,6 +45,30 @@ class CodexLogsReader:
             found = _last_rate_limits(file)
             if found and (latest is None or found[0] > latest[0]):
                 latest = found
+        return latest
+
+    def windows(self) -> tuple[str, dict[str, UsageWindow]] | None:
+        """(timestamp of the event, {"short"/"long": window}) from the newest Codex log."""
+        latest = self._latest()
+        if latest is None:
+            return None
+        out: dict[str, UsageWindow] = {}
+        for src, key in (("primary", "short"), ("secondary", "long")):
+            win = latest[1].get(src)
+            if not isinstance(win, dict) or win.get("used_percent") is None:
+                continue
+            resets = win.get("resets_at")
+            out[key] = UsageWindow(
+                float(win["used_percent"]),
+                float(resets) if isinstance(resets, int | float) else None,
+            )
+        return latest[0], out
+
+    def used(self, window_hours: float) -> UsageReading:
+        # window_hours is unused: Codex reports its own windows.
+        if not self.path.exists():
+            return UsageReading(None, "codex_logs", f"no Codex session logs at {self.path}")
+        latest = self._latest()
         if latest is None:
             return UsageReading(None, "codex_logs", "no rate_limits events in recent sessions")
         limits = latest[1]

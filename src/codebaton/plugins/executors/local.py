@@ -8,7 +8,7 @@ import threading
 from collections.abc import Callable
 from pathlib import Path
 
-from agent_router.plugins.base import ExecResult
+from codebaton.plugins.base import ExecResult
 
 
 class LocalExecutor:

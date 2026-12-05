@@ -12,17 +12,17 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
-from agent_router.cli import app
-from agent_router.config import ProviderConfig, RouterConfig, default_model_routing
-from agent_router.core.audit import AuditLog
-from agent_router.core.budget import BudgetManager
-from agent_router.core.handoff import HandoffStore
-from agent_router.core.router import Orchestrator
-from agent_router.core.usage_cache import UsageCache
-from agent_router.launcher import OllamaInfo
-from agent_router.plugins.base import ExecResult, UsageWindow
-from agent_router.plugins.providers.claude_code import ClaudeCodeAdapter
-from agent_router.plugins.providers.codex import CodexAdapter
+from codebaton.cli import app
+from codebaton.config import ProviderConfig, RouterConfig, default_model_routing
+from codebaton.core.audit import AuditLog
+from codebaton.core.budget import BudgetManager
+from codebaton.core.handoff import HandoffStore
+from codebaton.core.router import Orchestrator
+from codebaton.core.usage_cache import UsageCache
+from codebaton.launcher import OllamaInfo
+from codebaton.plugins.base import ExecResult, UsageWindow
+from codebaton.plugins.providers.claude_code import ClaudeCodeAdapter
+from codebaton.plugins.providers.codex import CodexAdapter
 from tests.conftest import (
     FIXTURES,
     FakeExecutor,
@@ -52,11 +52,11 @@ def build(
     budget = BudgetManager(
         config.providers,
         {"claude_code": FixedReader(10.0), "codex": FixedReader(20.0)},
-        repo / ".agent_router",
+        repo / ".codebaton",
     )
-    audit = AuditLog(repo / ".agent_router" / "audit.jsonl")
+    audit = AuditLog(repo / ".codebaton" / "audit.jsonl")
     HandoffStore(repo).init_files()
-    (repo / ".gitignore").write_text(".agent_router/\n", encoding="utf-8")
+    (repo / ".gitignore").write_text(".codebaton/\n", encoding="utf-8")
     orch = Orchestrator(
         repo=repo,
         config=config,
@@ -82,7 +82,7 @@ def test_claude_cap_zero_sends_task_to_codex_and_updates_handoff(git_repo: Path)
     assert outcome.status == "ok" and outcome.provider == "codex"
     assert [c[0][0] for c in ex.calls] == ["codex"]  # Claude never called
     assert "codex did the task" in (git_repo / "HANDOFF.md").read_text(encoding="utf-8")
-    assert outcome.commit and git_log(git_repo)[0].startswith("chore(agent-router): codex")
+    assert outcome.commit and git_log(git_repo)[0].startswith("chore(codebaton): codex")
     route = next(e for e in audit.read() if e["event"] == "route")
     assert route["chosen"] == "codex" and route["usage"]["claude_code"]["cap"] == 0
 
@@ -175,13 +175,13 @@ def test_cli_status_shows_percentages_from_fixture_logs(tmp_path: Path) -> None:
 def test_cli_init_creates_files_and_gitignore(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr("agent_router.cli.discover_codex_models", lambda: None)
+    monkeypatch.setattr("codebaton.cli.discover_codex_models", lambda: None)
     result = CliRunner().invoke(app, ["init", "--repo", str(tmp_path)])
     assert result.exit_code == 0, result.output
     for name in ("router.yaml", "model_routing.yaml", "AGENTS.md", "HANDOFF.md", "decisions.log"):
         assert (tmp_path / name).exists(), name
     ignore = (tmp_path / ".gitignore").read_text(encoding="utf-8")
-    assert "router.yaml" in ignore and ".agent_router/" in ignore
+    assert "router.yaml" in ignore and ".codebaton/" in ignore
     # The files init wrote are themselves valid.
     status = CliRunner().invoke(app, ["status", "--repo", str(tmp_path)])
     assert status.exit_code == 0, status.output
@@ -196,7 +196,7 @@ def test_cli_run_without_config_fails_cleanly(tmp_path: Path) -> None:
 
 def test_codex_rotates_models_by_tier(git_repo: Path) -> None:
     """Same tier rules as Claude: haiku -> light, sonnet -> medium, opus -> top."""
-    from agent_router.config import ModelRoutingConfig
+    from codebaton.config import ModelRoutingConfig
 
     ex = FakeExecutor({"codex": codex_ok})
     orch, _ = build(git_repo, ex, claude_cap=0)  # force Codex
@@ -238,14 +238,14 @@ def _start_repo(repo: Path, claude_percent: float) -> UsageCache:
     )
     HandoffStore(repo).init_files()
     (repo / ".gitignore").write_text(
-        ".agent_router/\nrouter.yaml\nclaude_usage.json\n", encoding="utf-8"
+        ".codebaton/\nrouter.yaml\nclaude_usage.json\n", encoding="utf-8"
     )
     return cache
 
 
 def _no_extras(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr("agent_router.launcher.shutil.which", lambda b: "/x")
-    monkeypatch.setattr("agent_router.cli.detect_ollama", lambda: OllamaInfo(False, []))
+    monkeypatch.setattr("codebaton.launcher.shutil.which", lambda b: "/x")
+    monkeypatch.setattr("codebaton.cli.detect_ollama", lambda: OllamaInfo(False, []))
 
 
 def test_start_opens_claude_then_hands_over_to_codex(
@@ -262,7 +262,7 @@ def test_start_opens_claude_then_hands_over_to_codex(
             cache.save("claude_code", {"short": UsageWindow(56, 4102444800)})
         return 0
 
-    monkeypatch.setattr("agent_router.cli._run_agent", fake_agent)
+    monkeypatch.setattr("codebaton.cli._run_agent", fake_agent)
     # Enter = recommended agent (Claude); Enter again = "Continue in codex? [Y/n]"
     result = CliRunner().invoke(app, ["start", "--repo", str(git_repo)], input="\n\n")
     assert result.exit_code == 0, result.output
@@ -274,13 +274,13 @@ def test_start_opens_claude_then_hands_over_to_codex(
     assert "taking over" in codex_argv[-1] and "claude_code" in codex_argv[-1]
     # Free safety net: Claude changed files without updating HANDOFF.md.
     handoff = (git_repo / "HANDOFF.md").read_text(encoding="utf-8")
-    assert "Last session (claude_code, written by agent-router)" in handoff
+    assert "Last session (claude_code, written by codebaton)" in handoff
     assert "index.html" in handoff
     assert "switched claude_code -> codex" in (git_repo / "decisions.log").read_text("utf-8")
     log = subprocess.run(
         ["git", "log", "--format=%s"], cwd=git_repo, capture_output=True, text=True
     ).stdout
-    assert "chore(agent-router): end of claude_code session" in log
+    assert "chore(codebaton): end of claude_code session" in log
 
 
 def test_start_direct_agent_and_model_without_menu(
@@ -289,7 +289,7 @@ def test_start_direct_agent_and_model_without_menu(
     _start_repo(git_repo, claude_percent=10)
     _no_extras(monkeypatch)
     launched: list[list[str]] = []
-    monkeypatch.setattr("agent_router.cli._run_agent", lambda argv, cwd: launched.append(argv) or 0)
+    monkeypatch.setattr("codebaton.cli._run_agent", lambda argv, cwd: launched.append(argv) or 0)
     result = CliRunner().invoke(
         app, ["start", "--agent", "claude_code", "--model", "sonnet", "--repo", str(git_repo)]
     )
@@ -314,7 +314,7 @@ def test_use_command_opens_named_agent(git_repo: Path, monkeypatch: pytest.Monke
     _start_repo(git_repo, claude_percent=10)
     _no_extras(monkeypatch)
     launched: list[list[str]] = []
-    monkeypatch.setattr("agent_router.cli._run_agent", lambda argv, cwd: launched.append(argv) or 0)
+    monkeypatch.setattr("codebaton.cli._run_agent", lambda argv, cwd: launched.append(argv) or 0)
     for name, binary in (("claude", "claude"), ("codex", "codex")):
         result = CliRunner().invoke(app, ["use", name, "--repo", str(git_repo)])
         assert result.exit_code == 0, result.output
@@ -324,13 +324,13 @@ def test_use_command_opens_named_agent(git_repo: Path, monkeypatch: pytest.Monke
 
 def test_first_use_offers_setup(git_repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     _no_extras(monkeypatch)
-    monkeypatch.setattr("agent_router.cli.discover_codex_models", lambda: None)
-    monkeypatch.setattr("agent_router.cli._run_agent", lambda argv, cwd: 0)
+    monkeypatch.setattr("codebaton.cli.discover_codex_models", lambda: None)
+    monkeypatch.setattr("codebaton.cli._run_agent", lambda argv, cwd: 0)
     declined = CliRunner().invoke(app, ["use", "claude", "--repo", str(git_repo)], input="n\n")
     assert declined.exit_code == 0 and not (git_repo / "router.yaml").exists()
     accepted = CliRunner().invoke(app, ["use", "claude", "--repo", str(git_repo)], input="\n")
     assert accepted.exit_code == 0, accepted.output
-    assert "not set up for agent-router yet" in accepted.output
+    assert "not set up for codebaton yet" in accepted.output
     assert (git_repo / "router.yaml").exists() and (git_repo / "HANDOFF.md").exists()
 
 
@@ -338,8 +338,8 @@ def test_outside_git_warns_and_defaults_to_no(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _no_extras(monkeypatch)
-    monkeypatch.setattr("agent_router.cli.discover_codex_models", lambda: None)
-    monkeypatch.setattr("agent_router.cli._run_agent", lambda argv, cwd: 0)
+    monkeypatch.setattr("codebaton.cli.discover_codex_models", lambda: None)
+    monkeypatch.setattr("codebaton.cli._run_agent", lambda argv, cwd: 0)
     folder = tmp_path / "not-a-repo"
     folder.mkdir()
     declined = CliRunner().invoke(app, ["use", "claude", "--repo", str(folder)], input="\n")
@@ -350,7 +350,7 @@ def test_outside_git_warns_and_defaults_to_no(
 
 
 def test_repo_defaults_to_git_top_level(git_repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    from agent_router.cli import _repo
+    from codebaton.cli import _repo
 
     sub = git_repo / "src" / "deep"
     sub.mkdir(parents=True)
@@ -361,7 +361,7 @@ def test_repo_defaults_to_git_top_level(git_repo: Path, monkeypatch: pytest.Monk
 def test_help_explains_everyday_use() -> None:
     for args in (["--help"], ["-h"], ["help"]):
         out = CliRunner().invoke(app, args).output
-        assert "agent-router use claude" in out and "agent-router status" in out
+        assert "codebaton use claude" in out and "codebaton status" in out
 
 
 def test_use_ollama_chat_starts_and_stops_server(
@@ -370,18 +370,18 @@ def test_use_ollama_chat_starts_and_stops_server(
     _start_repo(git_repo, claude_percent=10)
     with (git_repo / "router.yaml").open("a", encoding="utf-8") as fh:
         fh.write("ollama:\n  enabled: true\n  model: llama3.2:1b\n")
-    monkeypatch.setattr("agent_router.launcher.shutil.which", lambda b: "/x")
-    monkeypatch.setattr("agent_router.cli.detect_ollama", lambda: OllamaInfo(True, ["llama3.2:1b"]))
-    monkeypatch.setattr("agent_router.cli._memory_check", lambda name, size: True)
+    monkeypatch.setattr("codebaton.launcher.shutil.which", lambda b: "/x")
+    monkeypatch.setattr("codebaton.cli.detect_ollama", lambda: OllamaInfo(True, ["llama3.2:1b"]))
+    monkeypatch.setattr("codebaton.cli._memory_check", lambda name, size: True)
     events: list[str] = []
     monkeypatch.setattr(
-        "agent_router.cli.start_ollama_server", lambda log: events.append("start") or "proc"
+        "codebaton.cli.start_ollama_server", lambda log: events.append("start") or "proc"
     )
     monkeypatch.setattr(
-        "agent_router.cli.stop_ollama_server", lambda proc: events.append(f"stop:{proc}")
+        "codebaton.cli.stop_ollama_server", lambda proc: events.append(f"stop:{proc}")
     )
     launched: list[list[str]] = []
-    monkeypatch.setattr("agent_router.cli._run_agent", lambda argv, cwd: launched.append(argv) or 0)
+    monkeypatch.setattr("codebaton.cli._run_agent", lambda argv, cwd: launched.append(argv) or 0)
     result = CliRunner().invoke(app, ["use", "ollama", "--chat", "--repo", str(git_repo)])
     assert result.exit_code == 0, result.output
     assert launched == [["ollama", "run", "llama3.2:1b"]]
@@ -389,7 +389,7 @@ def test_use_ollama_chat_starts_and_stops_server(
 
 
 def test_version_flag() -> None:
-    from agent_router import __version__
+    from codebaton import __version__
 
     result = CliRunner().invoke(app, ["--version"])
-    assert result.exit_code == 0 and result.output.strip() == f"agent-router {__version__}"
+    assert result.exit_code == 0 and result.output.strip() == f"codebaton {__version__}"

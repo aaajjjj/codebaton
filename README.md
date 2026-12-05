@@ -1,46 +1,61 @@
-# agent-router
+# codebaton
 
-**Keep coding when your AI agent hits its usage limit.**
+**See your Claude Code and Codex limits live, and never lose your thread when one runs out.
+No proxy, no API keys: your own subscriptions, the official CLIs.**
 
-[![CI](https://github.com/aaajjjj/agent-router/actions/workflows/ci.yml/badge.svg)](https://github.com/aaajjjj/agent-router/actions/workflows/ci.yml)
-[![PyPI](https://img.shields.io/pypi/v/agent-router)](https://pypi.org/project/agent-router/)
-[![Python](https://img.shields.io/pypi/pyversions/agent-router)](https://pypi.org/project/agent-router/)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](https://github.com/aaajjjj/agent-router/blob/main/LICENSE)
+[![CI](https://github.com/aaajjjj/codebaton/actions/workflows/ci.yml/badge.svg)](https://github.com/aaajjjj/codebaton/actions/workflows/ci.yml)
+[![PyPI](https://img.shields.io/pypi/v/codebaton)](https://pypi.org/project/codebaton/)
+[![Python](https://img.shields.io/pypi/pyversions/codebaton)](https://pypi.org/project/codebaton/)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](https://github.com/aaajjjj/codebaton/blob/main/LICENSE)
 
 You're deep in a task with Claude Code and it says you've used most of your 5-hour limit.
-agent-router sees that coming. It shows each agent's usage against a threshold you choose,
-opens the agent that still has room, and lets the next agent pick up where the last one
-stopped, using shared notes and git checkpoints.
+codebaton sees that coming. It shows each agent's usage against a threshold you choose,
+opens the agent that still has room, and passes the baton: the next agent picks up where the
+last one stopped, using shared notes and git checkpoints.
 
-- **Native, not a wrapper.** You get the real `claude` or `codex` CLI, with full speed and
-  every feature. The router adds a status line and hooks for that session only and never
-  touches your own settings.
+```text
+$ codebaton watch
+agent        window usage                   used  status
+claude_code  5h     ██████████████│░░░░░    71%  over threshold (threshold 70%)  resets in 1h 12m
+claude_code  week   ████░░░░░░░░░░│░░░░░    22%  ok (threshold 70%)  resets in 3d 2h
+codex        5h     █░░░░░░░░░│░░░░░░░░░     6%  ok (threshold 50%)  resets in 4h 40m
+codex        week   ░░░░░░░░░░│░░░░░░░░░     2%  ok (threshold 50%)  resets in 5d 18h
+```
+
+- **No proxy, no API keys.** Your traffic goes straight from the official `claude` and
+  `codex` CLIs to their providers, on the subscriptions you already pay for. Nothing sits in
+  between, and nothing breaks the providers' terms the way relay proxies can.
+- **Native, not a wrapper.** You get the real CLI, with full speed and every feature.
+  codebaton adds a status line and hooks for that session only and never touches your own
+  settings.
 - **Real usage numbers.** These are the same percentages `/usage` shows, not token guesses.
 - **Hand-over without a lost thread.** `HANDOFF.md` and `AGENTS.md` carry the goal and
   progress between agents. A git checkpoint is saved after every reply.
 - **Local fallback.** An optional free [Ollama](https://ollama.com) model runs on your
   machine, with a memory check before anything is installed or loaded.
-- **Your logins stay yours.** The router never reads, stores or sends credentials. Each CLI
+- **Your logins stay yours.** codebaton never reads, stores or sends credentials. Each CLI
   uses its own sign-in.
+- **Ready for teams.** An organisation policy file locks permissions and approved agents on
+  every machine, and `codebaton report` exports usage and hand-overs as JSON or CSV.
 
 > Status: **alpha** (0.x). Tested on macOS with Claude Code and Codex CLI. Linux should work;
 > Windows is untested.
 
 ## How it works
 
-![agent-router component diagram: the CLI reads usage, the launcher opens Claude Code,
+![codebaton component diagram: the CLI reads usage, the launcher opens Claude Code,
 Codex or Ollama, session hooks save checkpoints and handoff notes. Dashed boxes show the
-next milestones: quality gates, style contract, MCP server, light local harness.](https://raw.githubusercontent.com/aaajjjj/agent-router/main/docs/assets/architecture.svg)
+next milestones: quality gates, style contract, MCP server, light local harness.](https://raw.githubusercontent.com/aaajjjj/codebaton/main/docs/assets/architecture.svg)
 
-1. You run `agent-router` in a project.
+1. You run `codebaton` in a project.
 2. It reads each agent's usage and recommends the first one under its threshold.
 3. It opens that agent's **real CLI** in your terminal, with session-only hooks attached.
 4. After every reply, a hook saves a git checkpoint and checks usage. Near the threshold the
    agent is asked to update `HANDOFF.md`; over it, you're offered the next agent, which
    starts by reading that file.
 
-More detail: [docs/architecture.md](https://github.com/aaajjjj/agent-router/blob/main/docs/architecture.md). Design decisions:
-[docs/decisions.md](https://github.com/aaajjjj/agent-router/blob/main/docs/decisions.md).
+More detail: [docs/architecture.md](https://github.com/aaajjjj/codebaton/blob/main/docs/architecture.md). Design decisions:
+[docs/decisions.md](https://github.com/aaajjjj/codebaton/blob/main/docs/decisions.md).
 
 ## Requirements
 
@@ -54,16 +69,16 @@ More detail: [docs/architecture.md](https://github.com/aaajjjj/agent-router/blob
 ## Install
 
 ```bash
-pipx install agent-router      # or: uv tool install agent-router
-                               # or: pip install agent-router
-agent-router --version
+pipx install codebaton      # or: uv tool install codebaton
+                               # or: pip install codebaton
+codebaton --version
 ```
 
 ## Quick start
 
 ```bash
 cd your-project            # any git repository
-agent-router               # first run offers to set the project up
+codebaton               # first run offers to set the project up
 ```
 
 ```text
@@ -79,31 +94,33 @@ Choose (Enter = recommended):
 ```
 
 Press Enter and you're in the real Claude Code. Work as usual. When you `/exit` above the
-threshold, agent-router asks **"Continue in codex?"**, and Codex starts by reading
+threshold, codebaton asks **"Continue in codex?"**, and Codex starts by reading
 `HANDOFF.md`.
 
 ## Everyday commands
 
 | Command | What it does |
 |---|---|
-| `agent-router` | Show usage, then open the recommended agent |
-| `agent-router use claude` / `codex` / `ollama` | Open a specific agent |
-| `agent-router use claude "fix the login bug"` | Open it with a first message |
-| `agent-router status [--refresh]` | Usage vs thresholds (`--refresh` makes one tiny Claude call for fresh numbers) |
-| `agent-router install-model` | Pick and install a local model: shows its size and the memory it needs, then asks first |
-| `agent-router use ollama --chat` | Local model as a plain chat: answers in seconds, can't edit files |
-| `agent-router run "<task>"` | One task, unattended (scripts, overnight), with model tiers and automatic failover |
-| `agent-router help` | Everyday commands with examples |
+| `codebaton` | Show usage, then open the recommended agent |
+| `codebaton use claude` / `codex` / `ollama` | Open a specific agent |
+| `codebaton use claude "fix the login bug"` | Open it with a first message |
+| `codebaton watch` | Live usage bars with reset countdowns for every agent (`--json` for scripts and menu-bar widgets) |
+| `codebaton status [--refresh]` | Usage vs thresholds (`--refresh` makes one tiny Claude call for fresh numbers) |
+| `codebaton report [--since 7d]` | Sessions, hours, checkpoints and hand-overs per agent (`--json`, `--csv`) |
+| `codebaton install-model` | Pick and install a local model: shows its size and the memory it needs, then asks first |
+| `codebaton use ollama --chat` | Local model as a plain chat: answers in seconds, can't edit files |
+| `codebaton run "<task>"` | One task, unattended (scripts, overnight), with model tiers and automatic failover |
+| `codebaton help` | Everyday commands with examples |
 
 Options: `--model haiku|sonnet|opus` starts on a tier (Codex uses its matching model);
 `--repo DIR` works on another folder. Inside a session, the agent's own `/model` works as
 usual.
 
-## What the router adds to a session
+## What codebaton adds to a session
 
 | | Claude Code | Codex |
 |---|---|---|
-| Live usage | status line: `router · Claude · 5h 31% · wk 18% / 50% · next: Codex` | Codex's own `/status` |
+| Live usage | status line: `baton · Claude · 5h 31% · wk 18% / 50% · next: Codex` | Codex's own `/status` |
 | After every reply | git checkpoint if files changed | git checkpoint if files changed |
 | Near the threshold | Claude is asked once to update `HANDOFF.md` | desktop notification |
 | Over the threshold | "Type /exit to continue in Codex" | desktop notification |
@@ -138,18 +155,43 @@ ollama:
   mode: agent           # agent (edits code via Codex) | chat (fast, no edits)
 ```
 
-The full reference is [examples/router.example.yaml](https://github.com/aaajjjj/agent-router/blob/main/examples/router.example.yaml).
+The full reference is [examples/router.example.yaml](https://github.com/aaajjjj/codebaton/blob/main/examples/router.example.yaml).
 
 **How usage is measured.** Claude reports its 5-hour and weekly usage with every reply.
 Codex writes the same figures to its local session logs. The higher of the two windows
 counts. A rate-limit error marks an agent as exhausted until its window resets.
 
+## For teams and organisations
+
+**Organisation policy.** IT can deploy one file to every machine (for example with MDM).
+Projects can't loosen it. codebaton reads `$CODEBATON_POLICY` if set, otherwise
+`/etc/codebaton/policy.yaml`:
+
+```yaml
+# /etc/codebaton/policy.yaml
+minimum_profile: per_session        # projects may be stricter, never looser
+deny: [push, all_commands]          # switches no project can turn on (also: web)
+allowed_agents: [claude_code, codex] # e.g. no local models
+require_checkpoints: true
+max_cap_percent: 80                 # keep headroom: hand over by 80% at the latest
+```
+
+Whenever the policy changes a project's settings, codebaton says what it enforced.
+
+**Reporting.** `codebaton report --since 30d --json` summarises each repository's audit log
+(`.codebaton/audit.jsonl`): sessions, hours, checkpoints, hand-overs and rate limits per
+agent. Collect the JSON or CSV from many repositories with no server involved.
+
+**Why it suits companies:** no proxy and no extra credentials, so no new vendor sees your
+code; the official CLIs keep their own permission prompts and sandboxes; and every routing
+decision is logged locally.
+
 ## Local models (Ollama)
 
 ```bash
-agent-router install-model     # choose from models that suit your machine's memory
-agent-router use ollama --chat # instant answers, no file edits
-agent-router use ollama        # coding agent via Codex's harness (can edit files)
+codebaton install-model     # choose from models that suit your machine's memory
+codebaton use ollama --chat # instant answers, no file edits
+codebaton use ollama        # coding agent via Codex's harness (can edit files)
 ```
 
 Be realistic about speed. Agent mode sends Codex's ~47K-token instructions to the model, so
@@ -164,15 +206,15 @@ exit.
 - **Commits:** a checkpoint commits only the files created or changed during the agent's
   turn. Work you already had uncommitted, or staged, when the session opened is left alone,
   unless the agent edits that same file. Checkpoint commits are named
-  `chore(agent-router): ...`, hooks such as pre-commit still run, and
-  `git_checkpoint: false` turns them off. Unattended `agent-router run` owns the repo and
+  `chore(codebaton): ...`, hooks such as pre-commit still run, and
+  `git_checkpoint: false` turns them off. Unattended `codebaton run` owns the repo and
   commits everything.
 - **Permissions:** in interactive sessions each CLI keeps its own permission prompts. The
-  `allow_*` switches mainly affect unattended `agent-router run`, and they're off by
+  `allow_*` switches mainly affect unattended `codebaton run`, and they're off by
   default.
-- **Outside git:** the router warns before setting up a folder that isn't a git repository.
+- **Outside git:** codebaton warns before setting up a folder that isn't a git repository.
 
-Report vulnerabilities privately: see [SECURITY.md](https://github.com/aaajjjj/agent-router/blob/main/SECURITY.md).
+Report vulnerabilities privately: see [SECURITY.md](https://github.com/aaajjjj/codebaton/blob/main/SECURITY.md).
 
 ## Roadmap
 
@@ -183,19 +225,26 @@ Report vulnerabilities privately: see [SECURITY.md](https://github.com/aaajjjj/a
 - [ ] **Milestone 3:** MCP server, so any MCP client can ask for usage, handoffs and
   checkpoints
 - [ ] A lighter local harness, so small local models can edit code in seconds
+- [x] Live usage monitor (`watch`), team report (`report`), organisation policy
 - [ ] More agents (e.g. Gemini CLI) through the provider plug-in interface
+- [ ] Menu-bar widget and Linux desktop notifications
 
-Ideas and votes are welcome in [Issues](https://github.com/aaajjjj/agent-router/issues).
+Ideas and votes are welcome in [Issues](https://github.com/aaajjjj/codebaton/issues).
 
 ## FAQ
 
 **Is this a proxy? Does it see my prompts?**
-No. Your terminal talks directly to the agent CLI. The router only launches it, reads usage
+No. Your terminal talks directly to the agent CLI. codebaton only launches it, reads usage
 numbers and saves checkpoints.
 
 **Why not an MCP server?**
 An MCP server runs inside one agent, so it can't switch you to a different agent. The CLI
 does the switching. An MCP server for usage and handoff tools is on the roadmap.
+
+**How is this different from claude-code-router or other model proxies?**
+Those send your requests through a proxy to other models or API keys. codebaton never
+touches the traffic: it runs the official CLIs on your own subscriptions, watches the usage
+they report, and hands the work over with shared notes and git checkpoints.
 
 **Do I need both Claude Code and Codex?**
 No. With one agent you still get the status line, checkpoints and handoff notes. With Ollama
@@ -203,25 +252,25 @@ you also get a free local fallback.
 
 ## Contributing
 
-Contributions are welcome. Start with [CONTRIBUTING.md](https://github.com/aaajjjj/agent-router/blob/main/CONTRIBUTING.md).
+Contributions are welcome. Start with [CONTRIBUTING.md](https://github.com/aaajjjj/codebaton/blob/main/CONTRIBUTING.md).
 
 ```bash
-git clone https://github.com/aaajjjj/agent-router.git
-cd agent-router
+git clone https://github.com/aaajjjj/codebaton.git
+cd codebaton
 uv sync
 scripts/check.sh    # format, lint, type-check and tests, as CI runs them
 ```
 
 Commit messages follow [Conventional Commits](https://www.conventionalcommits.org)
 (`feat:`, `fix:`, `docs:`, ...). Releases and the changelog are generated from them: see
-[docs/releasing.md](https://github.com/aaajjjj/agent-router/blob/main/docs/releasing.md).
+[docs/releasing.md](https://github.com/aaajjjj/codebaton/blob/main/docs/releasing.md).
 
 ## Disclaimer
 
-agent-router is an independent project. It isn't affiliated with or endorsed by Anthropic,
+codebaton is an independent project. It isn't affiliated with or endorsed by Anthropic,
 OpenAI or Ollama. Claude, Claude Code, Codex and Ollama are trademarks of their respective
 owners. You're responsible for following each provider's terms of use.
 
 ## License
 
-[MIT](https://github.com/aaajjjj/agent-router/blob/main/LICENSE)
+[MIT](https://github.com/aaajjjj/codebaton/blob/main/LICENSE)

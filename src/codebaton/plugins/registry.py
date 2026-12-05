@@ -6,14 +6,14 @@ import importlib
 from pathlib import Path
 from typing import Any
 
-from agent_router.config import ProviderConfig
-from agent_router.core.usage_cache import UsageCache
-from agent_router.plugins.base import Executor, ProviderAdapter, UsageReader
-from agent_router.plugins.executors.local import LocalExecutor
-from agent_router.plugins.providers.claude_code import ClaudeCodeAdapter
-from agent_router.plugins.providers.codex import CodexAdapter
-from agent_router.plugins.usage.cached import CachedUsageReader
-from agent_router.plugins.usage.codex_logs import CodexLogsReader
+from codebaton.config import ProviderConfig
+from codebaton.core.usage_cache import UsageCache
+from codebaton.plugins.base import Executor, ProviderAdapter, UsageReader
+from codebaton.plugins.executors.local import LocalExecutor
+from codebaton.plugins.providers.claude_code import ClaudeCodeAdapter
+from codebaton.plugins.providers.codex import CodexAdapter
+from codebaton.plugins.usage.cached import CachedUsageReader
+from codebaton.plugins.usage.codex_logs import CodexLogsReader
 
 PROVIDERS: dict[str, type[Any]] = {"claude_code": ClaudeCodeAdapter, "codex": CodexAdapter}
 EXECUTORS: dict[str, type[Any]] = {"local": LocalExecutor}

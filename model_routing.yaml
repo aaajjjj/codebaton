@@ -26,7 +26,7 @@ tiers:
     - debugging_unknown
 force_opus_if:
   paths:
-  - src/agent_router/core/policy.py
+  - src/codebaton/core/policy.py
   - '**/auth/**'
   - '**/migrations/**'
   keywords:

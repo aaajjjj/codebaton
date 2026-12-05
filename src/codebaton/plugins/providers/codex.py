@@ -17,8 +17,8 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from agent_router.plugins.base import Executor, ProgressCallback, RunContext, RunResult, Task
-from agent_router.plugins.providers._common import classify, tail
+from codebaton.plugins.base import Executor, ProgressCallback, RunContext, RunResult, Task
+from codebaton.plugins.providers._common import classify, tail
 
 
 class CodexAdapter:

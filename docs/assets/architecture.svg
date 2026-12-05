@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1290" height="990" viewBox="0 0 1290 990" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif">
-<title>agent-router component diagram (C4 level 3)</title>
+<title>codebaton component diagram (C4 level 3)</title>
 <defs>
 <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#5f6368"/></marker>
 <marker id="ahs" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#9aa0a6"/></marker>
@@ -14,15 +14,15 @@
 .badge{font-size:10px;font-weight:800;fill:#202124;letter-spacing:.6px}
 </style></defs>
 <rect width="1290" height="990" fill="#ffffff"/>
-<text x="40" y="44" class="h">agent-router: how it works</text>
+<text x="40" y="44" class="h">codebaton: how it works</text>
 <text x="40" y="68" class="sub">Component diagram (C4 level 3). Solid boxes are built in v0.1; dashed boxes are the next milestones.</text>
 <rect x="300" y="96" width="660" height="870" rx="16" fill="#fafbff" stroke="#3367d6" stroke-width="1.5" stroke-dasharray="4 4"/>
-<text x="318" y="120" class="lbl">AGENT-ROUTER  ·  Python CLI on your machine</text>
+<text x="318" y="120" class="lbl">CODEBATON  ·  Python CLI on your machine</text>
 <rect x="1000" y="96" width="260" height="420" rx="16" fill="none" stroke="#5f6368" stroke-width="1.5" stroke-dasharray="4 4"/>
 <text x="1016" y="120" class="lbl">AGENT CLIs  ·  unchanged</text>
 <g><rect x="24" y="140" width="226" height="104" rx="12" fill="#fef7e0" stroke="#b06000" stroke-width="2"/>
 <text x="38" y="168" class="t" fill="#202124">🧑‍💻 You</text>
-<text x="38" y="190" class="s">type `agent-router`</text>
+<text x="38" y="190" class="s">type `codebaton`</text>
 <text x="38" y="208" class="s">in any git project</text>
 </g>
 <g><rect x="24" y="440" width="226" height="104" rx="12" fill="#f1f3f4" stroke="#5f6368" stroke-width="2"/>
@@ -39,8 +39,8 @@
 </g>
 <g><rect x="322" y="140" width="180" height="104" rx="12" fill="#e8f0fe" stroke="#3367d6" stroke-width="2"/>
 <text x="336" y="168" class="t" fill="#202124">⌨️ CLI</text>
-<text x="336" y="190" class="s">start · use · status</text>
-<text x="336" y="208" class="s">install-model · init</text>
+<text x="336" y="190" class="s">start · use · watch</text>
+<text x="336" y="208" class="s">status · report · init</text>
 <text x="336" y="232" class="f">cli.py</text>
 </g>
 <g><rect x="540" y="140" width="180" height="104" rx="12" fill="#e8f0fe" stroke="#3367d6" stroke-width="2"/>
@@ -51,9 +51,9 @@
 </g>
 <g><rect x="758" y="140" width="180" height="104" rx="12" fill="#e8f0fe" stroke="#3367d6" stroke-width="2"/>
 <text x="772" y="168" class="t" fill="#202124">🛡️ Policy</text>
-<text x="772" y="190" class="s">web / push / commands</text>
+<text x="772" y="190" class="s">org policy + allow_*</text>
 <text x="772" y="208" class="s">→ native CLI flags</text>
-<text x="772" y="232" class="f">core/policy.py</text>
+<text x="772" y="232" class="f">config.py · core/policy.py</text>
 </g>
 <g><rect x="322" y="290" width="180" height="104" rx="12" fill="#e8f0fe" stroke="#3367d6" stroke-width="2"/>
 <text x="336" y="318" class="t" fill="#202124">📊 Budget</text>
@@ -84,6 +84,12 @@
 <text x="772" y="490" class="s">status line, Stop hook,</text>
 <text x="772" y="508" class="s">Codex notify</text>
 <text x="772" y="532" class="f">hooks.py</text>
+</g>
+<g><rect x="322" y="590" width="180" height="104" rx="12" fill="#e8f0fe" stroke="#3367d6" stroke-width="2"/>
+<text x="336" y="618" class="t" fill="#202124">📈 Watch &amp; report</text>
+<text x="336" y="640" class="s">live bars, reset times;</text>
+<text x="336" y="658" class="s">team report (JSON/CSV)</text>
+<text x="336" y="682" class="f">monitor.py · report.py</text>
 </g>
 <g><rect x="540" y="590" width="180" height="104" rx="12" fill="#e8f0fe" stroke="#3367d6" stroke-width="2"/>
 <text x="554" y="618" class="t" fill="#202124">🧾 Audit log</text>
@@ -173,4 +179,6 @@
 <path d="M472,760 L472,722 L848.0,722 L848.0,694" fill="none" stroke="#9aa0a6" stroke-width="2" stroke-dasharray="6 5" marker-end="url(#ahs)"/>
 <path d="M250,908 L322,908" fill="none" stroke="#9aa0a6" stroke-width="2" stroke-dasharray="6 5" marker-end="url(#ahs)"/>
 <path d="M938,940 L1272,940 L1272,440 L1240,440" fill="none" stroke="#9aa0a6" stroke-width="2" stroke-dasharray="6 5" marker-end="url(#ahs)"/>
+<path d="M412.0,544 L412.0,590" fill="none" stroke="#5f6368" stroke-width="2" marker-end="url(#ah)"/>
+<path d="M540,642 L502,642" fill="none" stroke="#5f6368" stroke-width="2" marker-end="url(#ah)"/>
 </svg>

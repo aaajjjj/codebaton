@@ -16,7 +16,7 @@ How the estimate works (no download needed):
 - Codex sends ~40-47K tokens of instructions with every request, so local models run with a
   64K context (``AGENT_CONTEXT``); models whose maximum context is smaller cannot be used.
 
-Estimates are saved in ``~/.agent_router/models.json`` so the launch-time check is instant.
+Estimates are saved in ``~/.codebaton/models.json`` so the launch-time check is instant.
 """
 
 from __future__ import annotations
@@ -31,7 +31,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
-from agent_router.core.usage_cache import router_home
+from codebaton.core.usage_cache import router_home
 
 REGISTRY = "https://registry.ollama.ai/v2"
 AGENT_CONTEXT = 65536  # tokens; Codex's own prompt needs ~40-47K
@@ -460,7 +460,7 @@ def set_router_model(router_yaml: Path, model: str) -> None:
     text = router_yaml.read_text(encoding="utf-8") if router_yaml.exists() else ""
     lines = text.splitlines()
     start = next((i for i, line in enumerate(lines) if re.match(r"^ollama:\s*(#.*)?$", line)), None)
-    entry = f"  model: {model}   # set by agent-router install-model"
+    entry = f"  model: {model}   # set by codebaton install-model"
     if start is None:
         lines += ["ollama:", "  enabled: true", entry]
     else:

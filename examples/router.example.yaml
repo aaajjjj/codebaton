@@ -1,4 +1,4 @@
-# Example agent-router config. Copy to router.yaml (which is gitignored) and edit.
+# Example codebaton config. Copy to router.yaml (which is gitignored) and edit.
 # Never put secrets here: API keys come from env vars or the OS keychain.
 providers:            # preference order: the first provider under its cap wins
   - name: claude_code
@@ -15,7 +15,7 @@ executor: local
 # Personal-use switches (the strict profile ignores them). Default false if omitted.
 allow_web: true       # agents may browse / search the web
 allow_push: true      # agents may run `git push`
-ollama:               # local models, shown in `agent-router start` (chat only in v0)
+ollama:               # local models, shown in `codebaton start` (chat only in v0)
   enabled: true
   # model: llama3.1
 # gates: ["uv run pytest -q", "uv run ruff check ."]

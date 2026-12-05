@@ -1,4 +1,6 @@
-# Replace the placeholder with your GitHub username before going public, e.g.:
-# *  @your-github-username
-# Security-critical paths should always require owner review:
-# /src/agent_router/core/policy.py  @your-github-username
+# Every pull request needs the maintainer's review.
+*  @aaajjjj
+# Security-critical paths:
+/src/codebaton/core/policy.py  @aaajjjj
+/src/codebaton/core/handoff.py @aaajjjj
+/.github/                         @aaajjjj

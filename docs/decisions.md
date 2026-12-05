@@ -18,9 +18,9 @@ building without waiting (they were away overnight), so the plan is recorded her
 
 ---
 
-**D-001 Project location and name.** The package lives in `agent-router/` next to the
-architecture PDF. Distribution `agent-router`, import package `agent_router`, console
-script `agent-router` (the brief's `router init` / `router run` / `router status`).
+**D-001 Project location and name.** The package lives in `codebaton/` next to the
+architecture PDF. Distribution `codebaton`, import package `codebaton`, console
+script `codebaton` (the brief's `router init` / `router run` / `router status`).
 A bare `router` script was not added: the name is generic and likely to collide.
 
 **D-002 Environment.** A project-local `.venv` holds everything, including `uv` itself;
@@ -31,8 +31,8 @@ setuptools, so the backend is uv's own. Build-time only.
 
 **D-004 Non-editable local installs.** On this macOS machine the editable-install `.pth`
 file kept receiving the `hidden` file flag, and Python 3.13+ ignores hidden `.pth` files,
-so `import agent_router` failed. `scripts/check.sh` therefore runs
-`uv run --no-editable --reinstall-package agent-router`, which also satisfies the brief's
+so `import codebaton` failed. `scripts/check.sh` therefore runs
+`uv run --no-editable --reinstall-package codebaton`, which also satisfies the brief's
 "tests run against the installed package". CI (Linux) uses a plain `uv sync --locked`.
 
 **D-005 Claude usage is token-based.** Claude Code's logs
@@ -126,7 +126,7 @@ empty `CODEX_HOME`: invalid values are rejected with the list of valid ones. The
 profile ignores both switches. Still never: `--dangerously-*`, `bypassPermissions`,
 `danger-full-access`.
 
-**D-021 Interactive launcher (`agent-router start`, or bare `agent-router`).** The user
+**D-021 Interactive launcher (`codebaton start`, or bare `codebaton`).** The user
 wants to pick an agent and then use that CLI's full native power. `start` shows each
 agent's live usage against its threshold, recommends the first one under cap, then hands the
 terminal to the real interactive CLI (`claude "<prompt>"`, `codex -C <repo> [--search]
@@ -146,18 +146,18 @@ headless `run` never routes to it. It is configured under `ollama:` in `router.y
 (`-p --output-format stream-json --verbose`) includes a `rate_limit_event` whose
 `rate_limit_info.unifiedWindows` has `five_hour` and `seven_day` `utilization` (0..1) and
 `resetsAt`, the numbers `/usage` shows. Verified with a real call (18% / 17% at the time).
-The router saves them after every Claude reply in `~/.agent_router/usage_cache.json`
-(override with `AGENT_ROUTER_HOME`) and reads them back. The token-budget reader and
+The router saves them after every Claude reply in `~/.codebaton/usage_cache.json`
+(override with `CODEBATON_HOME`) and reads them back. The token-budget reader and
 `token_budget` setting are removed; thresholds are always percentages.
 `status --refresh` makes one tiny Haiku call to fetch fresh numbers. Usage windows are named
 `short` (5 h) and `long` (weekly) for every provider; `max` (default) uses the higher.
 
 **D-024 Chat mode is the default.** The user wants to talk to the router like a normal coding
-CLI and have work continue across agents. `agent-router` (or `chat`) runs a conversation in
+CLI and have work continue across agents. `codebaton` (or `chat`) runs a conversation in
 which each message goes to the current agent headlessly, continuing its session
 (`claude -p --resume <id>`, `codex exec resume <thread_id>`, both verified). The trade-off,
 accepted by the user: the agents' own UI extras (slash commands, live approvals) are not
-available inside the chat; `agent-router start` still opens the native apps.
+available inside the chat; `codebaton start` still opens the native apps.
 
 **D-025 Handoff timing.** Based on Anthropic's long-running-agent guidance (git commits plus
 a progress file) and practitioner advice (update after each meaningful step, hand off
@@ -187,7 +187,7 @@ It cannot edit files; headless `run` still never routes to Ollama (D-022).
 **D-030 Open the native CLI; routing via session hooks (supersedes D-024 and D-029).** In use,
 the router-owned chat was too slow (a new headless process per message, an extra classifier
 call, agent exploration) and hid the CLIs' own features. The user wants the real Claude Code
-/ Codex interaction with routing added. Now `agent-router` shows usage, picks an agent
+/ Codex interaction with routing added. Now `codebaton` shows usage, picks an agent
 (menu, Enter = recommended) and runs its interactive CLI. Routing is attached for that
 session only, without touching the user's settings files:
 - Claude: `claude --settings <json>` adds a `statusLine` and a `Stop` hook; verified in a real
@@ -213,12 +213,12 @@ inside the session works natively. Automatic tiering applies to `run` only.
 
 **D-033 Project moved out of iCloud.** `~/Desktop` is iCloud-synced on this machine, which
 created `cli 2.py`-style duplicates in `.venv` (breaking imports) and the hidden `.pth`
-flag (D-004). The repo now lives in `~/Projects/agent-router`; a normal editable `uv sync`
+flag (D-004). The repo now lives in `~/Projects/codebaton`; a normal editable `uv sync`
 works there.
 
 **D-034 Simpler everyday commands.** The user found `init` and `run` confusing. First use in
 a folder now offers setup automatically (`init` stays for explicit use); `run` is labelled
-"autopilot" in help. Added `agent-router use claude|codex|ollama` and `agent-router help` /
+"autopilot" in help. Added `codebaton use claude|codex|ollama` and `codebaton help` /
 `-h`, with an examples-first help text.
 
 **D-035 Token economy.** Routing itself costs no tokens (hooks read local files and git). Costs
@@ -258,7 +258,7 @@ resident on an 18 GB machine plus a llama.cpp prompt cache allowed up to 8 GB. N
 Ollama came from Homebrew core as a checksum-verified bottle, and the model from the official
 Ollama registry is a GGUF data file. Changes:
 - gpt-oss models removed.
-- `agent-router install-model [name]` (default `qwen3:4b`) estimates running memory before any
+- `codebaton install-model [name]` (default `qwen3:4b`) estimates running memory before any
   download: it reads the model's GGUF header from the registry (first ~16 MB only) to get
   layers, KV heads and key/value sizes, computes the 64K-context KV cache (q8_0), adds weights
   and 1 GB overhead, and compares with total and currently free memory (`sysctl hw.memsize`,
@@ -294,7 +294,7 @@ start until that is read. Changes:
   subfolder works.
 - New projects get `allow_web`, `allow_push` and `allow_all_commands` set to false; users
   opt in. Existing `router.yaml` files are untouched.
-- The `agent-router-mcp` console script is not installed until the MCP server exists (it
+- The `codebaton-mcp` console script is not installed until the MCP server exists (it
   only printed "not implemented"). The module stays.
 - `--version`; `__version__` comes from package metadata, so `pyproject.toml` is the only
   place a version is written.
@@ -311,7 +311,7 @@ plus a CHANGELOG section), and merging it tags, releases and uploads to PyPI via
 Publishing runs inside the release workflow because events created with `GITHUB_TOKEN` do
 not trigger other workflows. Alternatives considered: python-semantic-release (releases on
 every qualifying push, less control), commitizen (manual bump command), hand-edited versions
-(the drift this replaces). Checkpoint commits became `chore(agent-router): ...` so they never
+(the drift this replaces). Checkpoint commits became `chore(codebaton): ...` so they never
 trigger releases. Dependabot commits use `chore(deps)` / `ci` prefixes. Details:
 `docs/releasing.md`.
 
@@ -324,7 +324,7 @@ adds a Mermaid C4 level 1 context view for GitHub readers.
 **D-044 Checkpoints commit only the agent's turn.** A Codex session open in this repo
 committed another agent's unrelated, uncommitted work, because checkpoints ran
 `git add -A`. Now, when a session opens, the router records every uncommitted file with a
-content hash (`.agent_router/baseline.json`). Each checkpoint commits only the files that
+content hash (`.codebaton/baseline.json`). Each checkpoint commits only the files that
 are new or different since that baseline (`git add -A -- <paths>` then
 `git commit -- <paths>`, so the user's other staged files stay staged), then moves the
 baseline on. If a commit is refused (e.g. by a pre-commit hook), those files stay pending.
@@ -332,3 +332,26 @@ A session opened by an older version has no baseline: the first checkpoint only 
 and commits nothing. A file that was dirty before the session and then edited by the agent
 is committed whole (git cannot split one file's changes by author). `run` still commits
 everything, since it owns the repo for the task.
+
+**D-045 Renamed to codebaton.** "agent-router" was generic and already used by another
+GitHub project. Market research (December 2026) found many small "fail over from Claude to
+Codex" tools with almost no stars, while tools about seeing usage limits (8.8k stars) and
+"never hit limits" proxies (30k+) are very popular. The new name and pitch lead with live
+limits, hand-over without losing the thread, and "no proxy, no API keys". Command, package
+and repository are `codebaton`; state lives in `.codebaton/` and `~/.codebaton` (the old
+`~/.agent_router` is moved once, automatically).
+
+**D-046 `codebaton watch`.** A live monitor of every agent's windows (bars with the
+threshold marked, reset countdowns, data age), from the same local sources as routing, so it
+costs no tokens. `--json` serves scripts and menu-bar widgets. Works in any folder.
+
+**D-047 Organisation policy.** The design's "org" profile became a machine-wide YAML file
+(`$CODEBATON_POLICY`, else `/etc/codebaton/policy.yaml`) that only ever tightens a
+project's settings: minimum profile, denied switches, allowed agents, required checkpoints
+and a maximum threshold. Every change it makes is printed. Unknown keys are rejected.
+
+**D-048 `codebaton report` and Claude PR reviews.** Reports summarise the local audit log
+(JSON/CSV) so teams can aggregate without a server. Pull requests are reviewed by Claude via
+anthropics/claude-code-action (pinned), using the maintainer's subscription token; fork PRs
+are skipped by the action's default, only owner/members/collaborators can trigger
+`@claude`, Claude gets read and comment tools only, and jobs skip until the secret exists.

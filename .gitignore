@@ -16,7 +16,7 @@ htmlcov/
 .env.*
 !.env.example
 router.yaml
-.agent_router/
+.codebaton/
 
 # Logs
 *.log

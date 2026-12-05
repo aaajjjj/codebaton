@@ -1,7 +1,7 @@
 """Manual budget counter: the fallback when a provider's logs cannot be read.
 
 Counts runs the router itself started per provider, in a rolling window, and reports
-``runs / runs_per_window`` as percent. Stored in ``.agent_router/manual_budget.json``.
+``runs / runs_per_window`` as percent. Stored in ``.codebaton/manual_budget.json``.
 """
 
 from __future__ import annotations
@@ -11,7 +11,7 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
-from agent_router.plugins.base import UsageReading
+from codebaton.plugins.base import UsageReading
 
 
 class ManualCounter:

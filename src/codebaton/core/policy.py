@@ -5,7 +5,7 @@ Approvals classify actions (read, edit, run command, network, push), not tasks.
 Profiles (v0):
 - overnight:   no human prompt. Agent may edit files and run only allow-listed commands.
                Codex runs sandboxed (workspace-write) with approval_policy=never.
-- per_session: same agent permissions; the human approves once per ``agent-router run``.
+- per_session: same agent permissions; the human approves once per ``codebaton run``.
 - strict:      the human approves every provider attempt; Claude gets no shell at all;
                web and push are always off.
 
@@ -21,7 +21,7 @@ from __future__ import annotations
 import sys
 from collections.abc import Callable
 
-from agent_router.config import Profile
+from codebaton.config import Profile
 
 CLAUDE_FILE_TOOLS = ["Read", "Edit", "Write", "Glob", "Grep"]
 CLAUDE_WEB_TOOLS = ["WebFetch", "WebSearch"]

@@ -1,5 +1,5 @@
 [project]
-name = "agent-router"
+name = "codebaton"
 version = "0.1.0"
 description = "Keep coding when an AI agent hits its usage limit: opens the real Claude Code, Codex or a local Ollama model, shows usage against your threshold, and hands work over with shared notes and git checkpoints."
 readme = "README.md"
@@ -28,14 +28,14 @@ dependencies = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/aaajjjj/agent-router"
-Documentation = "https://github.com/aaajjjj/agent-router#readme"
-Changelog = "https://github.com/aaajjjj/agent-router/blob/main/CHANGELOG.md"
-Issues = "https://github.com/aaajjjj/agent-router/issues"
+Homepage = "https://github.com/aaajjjj/codebaton"
+Documentation = "https://github.com/aaajjjj/codebaton#readme"
+Changelog = "https://github.com/aaajjjj/codebaton/blob/main/CHANGELOG.md"
+Issues = "https://github.com/aaajjjj/codebaton/issues"
 
 [project.scripts]
-agent-router = "agent_router.cli:main"
-# agent-router-mcp (src/agent_router/mcp/server.py) is added back when the MCP server ships.
+codebaton = "codebaton.cli:main"
+# codebaton-mcp (src/codebaton/mcp/server.py) is added back when the MCP server ships.
 
 [dependency-groups]
 dev = [
@@ -68,7 +68,7 @@ ignore = [
 python_version = "3.11"
 strict = true
 mypy_path = "src"
-packages = ["agent_router"]
+packages = ["codebaton"]
 plugins = ["pydantic.mypy"]
 
 [[tool.mypy.overrides]]

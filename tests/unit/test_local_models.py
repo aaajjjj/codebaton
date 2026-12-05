@@ -8,8 +8,8 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
-from agent_router import local_models as lm
-from agent_router.cli import app
+from codebaton import local_models as lm
+from codebaton.cli import app
 
 
 def gguf(meta: dict[str, object]) -> bytes:
@@ -115,7 +115,7 @@ def test_set_router_model_variants(tmp_path: Path) -> None:
 
 
 def test_estimates_round_trip(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("AGENT_ROUTER_HOME", str(tmp_path))
+    monkeypatch.setenv("CODEBATON_HOME", str(tmp_path))
     est = lm.ModelEstimate("qwen3:4b", 2.5, 262144, 2.5, 5.1, 8.6)
     lm.save_estimate("qwen3-4b-agent:latest", est)
     assert lm.load_estimate("qwen3-4b-agent:latest") == est
@@ -128,10 +128,10 @@ def test_estimates_round_trip(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -
 
 @pytest.fixture
 def fake_machine(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> list[list[str]]:
-    monkeypatch.setenv("AGENT_ROUTER_HOME", str(tmp_path / "home"))
-    monkeypatch.setattr("agent_router.cli.shutil.which", lambda b: f"/bin/{b}")
-    monkeypatch.setattr("agent_router.cli.total_memory_gb", lambda: 18.0)
-    monkeypatch.setattr("agent_router.cli.free_memory_gb", lambda: 9.0)
+    monkeypatch.setenv("CODEBATON_HOME", str(tmp_path / "home"))
+    monkeypatch.setattr("codebaton.cli.shutil.which", lambda b: f"/bin/{b}")
+    monkeypatch.setattr("codebaton.cli.total_memory_gb", lambda: 18.0)
+    monkeypatch.setattr("codebaton.cli.free_memory_gb", lambda: 9.0)
     calls: list[list[str]] = []
 
     class Done:
@@ -140,7 +140,7 @@ def fake_machine(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> list[list[s
         stderr = ""
 
     monkeypatch.setattr(
-        "agent_router.cli.subprocess.run", lambda argv, **kw: calls.append(argv) or Done()
+        "codebaton.cli.subprocess.run", lambda argv, **kw: calls.append(argv) or Done()
     )
     return calls
 
@@ -149,7 +149,7 @@ def test_install_shows_memory_and_asks_before_downloading(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fake_machine: list[list[str]]
 ) -> None:
     monkeypatch.setattr(
-        "agent_router.cli.registry_estimate",
+        "codebaton.cli.registry_estimate",
         lambda name: lm.ModelEstimate(name, 2.5, 262144, 2.5, 5.1, 8.6),
     )
     (tmp_path / "router.yaml").write_text("ollama:\n  enabled: true\n", encoding="utf-8")
@@ -177,7 +177,7 @@ def test_install_too_big_defaults_to_no(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fake_machine: list[list[str]]
 ) -> None:
     monkeypatch.setattr(
-        "agent_router.cli.registry_estimate",
+        "codebaton.cli.registry_estimate",
         lambda name: lm.ModelEstimate(name, 13.8, 131072, 13.8, 1.7, 16.5),
     )
     result = CliRunner().invoke(
@@ -191,7 +191,7 @@ def test_install_rejects_models_with_too_small_context(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fake_machine: list[list[str]]
 ) -> None:
     monkeypatch.setattr(
-        "agent_router.cli.registry_estimate",
+        "codebaton.cli.registry_estimate",
         lambda name: lm.ModelEstimate(name, 5.2, 40960, 5.2, 2.0, 8.2),
     )
     result = CliRunner().invoke(app, ["install-model", "qwen3:8b", "--repo", str(tmp_path)])
@@ -237,9 +237,9 @@ def test_install_without_name_shows_list_and_uses_choice(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fake_machine: list[list[str]]
 ) -> None:
     monkeypatch.setattr(
-        "agent_router.cli.choices", lambda total: lm.choices(total, estimator=fake_estimate)
+        "codebaton.cli.choices", lambda total: lm.choices(total, estimator=fake_estimate)
     )
-    monkeypatch.setattr("agent_router.cli.registry_estimate", fake_estimate)
+    monkeypatch.setattr("codebaton.cli.registry_estimate", fake_estimate)
     # Enter = recommended (qwen3:4b on 18 GB), then "n" = don't download.
     result = CliRunner().invoke(app, ["install-model", "--repo", str(tmp_path)], input="\nn\n")
     out = result.output

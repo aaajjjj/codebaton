@@ -3,7 +3,7 @@ from __future__ import annotations
 import subprocess
 from pathlib import Path
 
-from agent_router.core.handoff import HandoffStore
+from codebaton.core.handoff import HandoffStore
 
 
 def test_init_files_creates_missing_only(tmp_path: Path) -> None:
@@ -84,7 +84,7 @@ def _committed_files(repo: Path) -> set[str]:
 
 
 def test_checkpoint_turn_leaves_pre_existing_work_alone(git_repo: Path) -> None:
-    (git_repo / ".gitignore").write_text(".agent_router/\n", encoding="utf-8")
+    (git_repo / ".gitignore").write_text(".codebaton/\n", encoding="utf-8")
     _git(git_repo, "add", ".gitignore")
     _git(git_repo, "commit", "-qm", "ignore state")
     # The user's own unfinished work, before the agent session starts:
@@ -97,7 +97,7 @@ def test_checkpoint_turn_leaves_pre_existing_work_alone(git_repo: Path) -> None:
     # The agent's turn: a new file, and a further edit to a file that was already dirty.
     (git_repo / "agent.py").write_text("print('hi')\n", encoding="utf-8")
     (git_repo / "README.md").write_text("user edit\nagent line\n", encoding="utf-8")
-    sha = store.checkpoint_turn("chore(agent-router): checkpoint (codex)")
+    sha = store.checkpoint_turn("chore(codebaton): checkpoint (codex)")
     assert sha is not None
     assert _committed_files(git_repo) == {"agent.py", "README.md"}
     status = _git(git_repo, "status", "--porcelain")

@@ -3,9 +3,9 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from agent_router.config import OllamaConfig, ProviderConfig, RouterConfig
-from agent_router.core.budget import ProviderUsage
-from agent_router.launcher import (
+from codebaton.config import OllamaConfig, ProviderConfig, RouterConfig
+from codebaton.core.budget import ProviderUsage
+from codebaton.launcher import (
     CLAUDE_CONVENTIONS,
     OllamaInfo,
     build_menu,
@@ -74,7 +74,7 @@ def test_menu_rate_limited_and_ollama_without_models() -> None:
         which=everything,
     )
     assert "rate-limited" in menu[0].label
-    assert not menu[1].available and "agent-router install-model" in menu[1].label
+    assert not menu[1].available and "codebaton install-model" in menu[1].label
 
 
 def test_next_agent_skips_current_over_threshold_and_missing() -> None:
@@ -100,9 +100,9 @@ def test_claude_argv_carries_session_only_hooks(tmp_path: Path) -> None:
     assert argv[0] == "claude" and argv[1] == "--settings"
     settings = json.loads(argv[2])
     assert settings == claude_settings(tmp_path, "/py")
-    assert "agent_router.hooks statusline" in settings["statusLine"]["command"]
+    assert "codebaton.hooks statusline" in settings["statusLine"]["command"]
     stop = settings["hooks"]["Stop"][0]["hooks"][0]["command"]
-    assert "agent_router.hooks claude-stop" in stop and str(tmp_path) in stop
+    assert "codebaton.hooks claude-stop" in stop and str(tmp_path) in stop
     assert argv[3:5] == ["--append-system-prompt", CLAUDE_CONVENTIONS]
     assert "--model" not in argv and len(argv) == 5  # no model, no prompt
     with_model = launch_argv("claude_code", "hi", cfg(), INFO, tmp_path, model="sonnet")
@@ -133,7 +133,7 @@ def test_codex_argv(tmp_path: Path) -> None:
     assert json.loads(notify.removeprefix("notify=")) == [
         "/py",
         "-m",
-        "agent_router.hooks",
+        "codebaton.hooks",
         "codex-notify",
         str(tmp_path),
     ]

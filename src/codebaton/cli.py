@@ -1,36 +1,40 @@
-"""agent-router CLI: start (default: open an agent with routing), init, run, status."""
+"""codebaton CLI: start (default: open an agent with routing), init, run, status."""
 
 from __future__ import annotations
 
 import shutil
 import subprocess
+import time
 from pathlib import Path
 from typing import Annotated
 
 import typer
 import yaml
 
-from agent_router.config import (
+from codebaton import monitor, report
+from codebaton.config import (
     MODEL_ROUTING_FILE,
     ROUTER_FILE,
     STATE_DIR,
     TIER_ORDER,
     ConfigError,
     RouterConfig,
+    apply_org_policy,
     default_model_routing,
     load_model_routing,
+    load_org_policy,
     load_router_config,
 )
-from agent_router.core.audit import AuditLog
-from agent_router.core.budget import BudgetManager, ProviderUsage
-from agent_router.core.handoff import HandoffStore
-from agent_router.core.model_routing import HaikuClassifier, native_model
-from agent_router.core.policy import terminal_confirm
-from agent_router.core.router import Orchestrator, select_provider
-from agent_router.core.usage_cache import UsageCache
-from agent_router.discovery import codex_tiers, discover_codex_models
-from agent_router.hooks import SessionState, save_session
-from agent_router.launcher import (
+from codebaton.core.audit import AuditLog
+from codebaton.core.budget import BudgetManager, ProviderUsage
+from codebaton.core.handoff import HandoffStore
+from codebaton.core.model_routing import HaikuClassifier, native_model
+from codebaton.core.policy import terminal_confirm
+from codebaton.core.router import Orchestrator, select_provider
+from codebaton.core.usage_cache import UsageCache
+from codebaton.discovery import codex_tiers, discover_codex_models
+from codebaton.hooks import SessionState, save_session
+from codebaton.launcher import (
     MenuOption,
     build_menu,
     detect_ollama,
@@ -38,7 +42,7 @@ from agent_router.launcher import (
     next_agent,
     session_prompt,
 )
-from agent_router.local_models import (
+from codebaton.local_models import (
     RECOMMENDED_MODEL,
     Assessment,
     ModelEstimate,
@@ -57,27 +61,29 @@ from agent_router.local_models import (
     stop_ollama_server,
     total_memory_gb,
 )
-from agent_router.plugins.base import RunContext, Task
-from agent_router.plugins.registry import (
+from codebaton.plugins.base import RunContext, Task
+from codebaton.plugins.registry import (
     PluginError,
     make_adapter,
     make_executor,
     make_usage_reader,
 )
 
-HELP = """Use Claude Code, Codex and Ollama as one tool: agent-router opens the real CLI
+HELP = """Use Claude Code, Codex and Ollama as one tool: codebaton opens the real CLI
 and switches agent when one reaches its usage threshold.
 
 Everyday use (run inside your project folder):
 
-  agent-router              show usage, then open the recommended agent
-  agent-router use claude   open Claude Code directly (also: codex, ollama)
-  agent-router status       usage of each agent vs its threshold
+  codebaton              show usage, then open the recommended agent
+  codebaton use claude   open Claude Code directly (also: codex, ollama)
+  codebaton status       usage of each agent vs its threshold
+  codebaton watch        live usage with reset countdowns (Ctrl+C to stop)
+  codebaton report       sessions, hours and hand-overs per agent (--json, --csv)
 
 \b
-First time in a project? agent-router offers to set it up (same as `init`).
-Unattended one-off task (scripts, overnight)? agent-router run "<task>"
-Settings live in router.yaml. Details: agent-router COMMAND --help"""
+First time in a project? codebaton offers to set it up (same as `init`).
+Unattended one-off task (scripts, overnight)? codebaton run "<task>"
+Settings live in router.yaml. Details: codebaton COMMAND --help"""
 
 app = typer.Typer(
     add_completion=False,
@@ -94,7 +100,7 @@ AGENT_ALIASES = {
 }
 
 ROUTER_TEMPLATE = """\
-# agent-router config. Never put secrets here: keys come from env vars or the OS keychain.
+# codebaton config. Never put secrets here: keys come from env vars or the OS keychain.
 providers:            # preference order: first provider under its cap wins
   - name: claude_code
     cap_percent: 50   # over 50% used (as /usage shows it) -> switch to Codex
@@ -102,7 +108,7 @@ providers:            # preference order: first provider under its cap wins
     cap_percent: 50
 profile: per_session  # overnight | per_session | strict
 executor: local
-# Extra permissions for unattended `agent-router run` (and Codex web search). Off by
+# Extra permissions for unattended `codebaton run` (and Codex web search). Off by
 # default; set to true if you trust the agents in this repo. `strict` ignores them.
 allow_web: false          # agents may browse / search the web
 allow_push: false         # agents may run `git push`
@@ -111,7 +117,7 @@ warn_margin_percent: 5    # this close to a threshold, the agent is asked for a 
 git_checkpoint: true      # commit a checkpoint after every agent reply
 ollama:               # local model, shown in the agent menu; runs through Codex's agent
   enabled: true
-  # model: llama3.2:1b   # set by `agent-router install-model`; default: first installed
+  # model: llama3.2:1b   # set by `codebaton install-model`; default: first installed
 # gates: ["uv run pytest -q"]   # optional checks after each task; failure retries one tier up
 """
 
@@ -145,10 +151,10 @@ def _ensure_setup(repo: Path) -> None:
     """First use in a folder: offer to create router.yaml and the shared notes."""
     if (repo / ROUTER_FILE).exists():
         return
-    typer.echo(f"{repo} is not set up for agent-router yet.")
+    typer.echo(f"{repo} is not set up for codebaton yet.")
     if _git_root(repo) is None:
         typer.secho(
-            "Warning: this folder is not a git repository. agent-router saves progress as git\n"
+            "Warning: this folder is not a git repository. codebaton saves progress as git\n"
             "commits, so there would be no checkpoints, and its setup files would be created\n"
             "right here. Usually you want to `cd` into a project first (or run `git init`).",
             fg=typer.colors.YELLOW,
@@ -165,10 +171,22 @@ def _ensure_setup(repo: Path) -> None:
 
 def _load(repo: Path) -> RouterConfig:
     try:
-        return load_router_config(repo / ROUTER_FILE)
+        return _with_org_policy(load_router_config(repo / ROUTER_FILE))
     except ConfigError as exc:
         typer.secho(str(exc), fg=typer.colors.RED, err=True)
         raise typer.Exit(2) from exc
+
+
+def _with_org_policy(config: RouterConfig) -> RouterConfig:
+    """Enforce the machine-wide organisation policy, if one is installed."""
+    found = load_org_policy()
+    if found is None:
+        return config
+    policy, path = found
+    config, notes = apply_org_policy(config, policy)
+    if notes:
+        typer.secho(f"Organisation policy ({path}): {'; '.join(notes)}", fg="cyan", err=True)
+    return config
 
 
 def _budget(repo: Path, config: RouterConfig) -> BudgetManager:
@@ -183,9 +201,9 @@ RepoOpt = Annotated[
 
 def _print_version(value: bool) -> None:
     if value:
-        from agent_router import __version__
+        from codebaton import __version__
 
-        typer.echo(f"agent-router {__version__}")
+        typer.echo(f"codebaton {__version__}")
         raise typer.Exit()
 
 
@@ -199,13 +217,13 @@ def _default(
         ),
     ] = False,
 ) -> None:
-    """Bare `agent-router` opens an agent session (same as `agent-router start`)."""
+    """Bare `codebaton` opens an agent session (same as `codebaton start`)."""
     if ctx.invoked_subcommand is None:
         start(task=None, agent=None, model=None, chat=False, repo=None)
 
 
 def _print_usage(usages: list[ProviderUsage]) -> None:
-    typer.secho("agent-router", bold=True)
+    typer.secho("codebaton", bold=True)
     for u in usages:
         flag = "rate-limited" if u.exhausted else ("ok" if u.under_cap else "over threshold")
         color = typer.colors.GREEN if u.under_cap else typer.colors.YELLOW
@@ -393,7 +411,7 @@ def start(
                 typer.secho(
                     "Local model via Codex: the first reply takes about a minute, because "
                     "Codex sends ~47K tokens of instructions. For instant answers: "
-                    "agent-router use ollama --chat",
+                    "codebaton use ollama --chat",
                     fg=typer.colors.YELLOW,
                 )
         prompt = session_prompt(task, takeover_from) if name != "ollama" or via_codex else ""
@@ -437,7 +455,7 @@ def start(
 
         # Default behaviour after every session: save a checkpoint (free, no tokens).
         sha = (
-            store.checkpoint_turn(f"chore(agent-router): end of {name} session")
+            store.checkpoint_turn(f"chore(codebaton): end of {name} session")
             if (config.git_checkpoint)
             else None
         )
@@ -446,12 +464,12 @@ def start(
             # Safety net: the agent changed files but never updated HANDOFF.md.
             with store.handoff_path.open("a", encoding="utf-8") as fh:
                 fh.write(
-                    f"\n## Last session ({name}, written by agent-router)\n"
+                    f"\n## Last session ({name}, written by codebaton)\n"
                     "Files changed (see git log for details):\n"
                     + "\n".join(f"- {line.strip()}" for line in changed)
                     + "\n"
                 )
-            sha = store.checkpoint_turn("chore(agent-router): handoff note") or sha
+            sha = store.checkpoint_turn("chore(codebaton): handoff note") or sha
         if sha:
             typer.echo(f"Checkpoint saved: {sha[:12]}")
 
@@ -469,7 +487,7 @@ def start(
             if typer.confirm(f"Continue in {nxt}? It will pick up from HANDOFF.md.", default=True):
                 audit.record("switch", from_provider=name, to_provider=nxt, percent=after.percent)
                 store.append_decision(
-                    "agent-router",
+                    "codebaton",
                     f"switched {name} -> {nxt} at {after.percent:.0f}% of {after.cap_percent:.0f}%",
                 )
                 takeover_from, pick, task = name, nxt, None
@@ -499,7 +517,7 @@ def use(
     ] = False,
     repo: RepoOpt = None,
 ) -> None:
-    """Open a specific agent: agent-router use claude | codex | ollama [--chat]."""
+    """Open a specific agent: codebaton use claude | codex | ollama [--chat]."""
     if agent.lower() not in AGENT_ALIASES:
         typer.secho(
             f"Unknown agent '{agent}'. Use: claude, codex or ollama.", fg=typer.colors.RED, err=True
@@ -681,7 +699,7 @@ def _pull_and_prepare(name: str, estimate: ModelEstimate, root: Path) -> None:
         set_router_model(root / ROUTER_FILE, variant)
         typer.echo(f"router.yaml now uses {variant} for Ollama.")
     typer.secho(
-        f"\nInstalled. Try it with: agent-router use ollama   ({variant}: "
+        f"\nInstalled. Try it with: codebaton use ollama   ({variant}: "
         f"{name} with a {estimate.context // 1024}K context, no extra disk)",
         fg=typer.colors.GREEN,
     )
@@ -695,7 +713,7 @@ def help_(ctx: typer.Context) -> None:
 
 @app.command()
 def init(repo: RepoOpt = None) -> None:
-    """One-time setup of a project (agent-router also offers this on first use)."""
+    """One-time setup of a project (codebaton also offers this on first use)."""
     root = _repo(repo)
     created = HandoffStore(root).init_files()
     if not (root / ROUTER_FILE).exists():
@@ -725,7 +743,7 @@ def init(repo: RepoOpt = None) -> None:
         with gitignore.open("a", encoding="utf-8") as fh:
             if existing and existing[-1].strip():
                 fh.write("\n")
-            fh.write("# agent-router\n" + "\n".join(missing) + "\n")
+            fh.write("# codebaton\n" + "\n".join(missing) + "\n")
     typer.echo("Created: " + ", ".join(created) if created else "Everything already exists.")
 
 
@@ -803,6 +821,73 @@ def status(
             f"{u.name:<14}{u.percent:>7.1f}%{u.cap_percent:>7.0f}%  {u.source:<12}{u.note}{mark}"
         )
     typer.echo(f"Next: {chosen.name if chosen else 'none (all providers at or over cap)'}")
+
+
+@app.command()
+def watch(
+    interval: Annotated[
+        int, typer.Option("--interval", "-n", min=2, help="Seconds between refreshes.")
+    ] = 10,
+    once: Annotated[bool, typer.Option("--once", help="Print once and exit.")] = False,
+    as_json: Annotated[
+        bool, typer.Option("--json", help="Machine-readable output (implies --once).")
+    ] = False,
+    repo: RepoOpt = None,
+) -> None:
+    """Live usage of every agent: bars, thresholds and when each window resets."""
+    root = _repo(repo)
+    # Works in any folder: without router.yaml, the default thresholds are shown.
+    if (root / ROUTER_FILE).exists():
+        config = _load(root)
+    else:
+        try:
+            config = _with_org_policy(_default_config())
+        except ConfigError as exc:
+            typer.secho(str(exc), fg=typer.colors.RED, err=True)
+            raise typer.Exit(2) from exc
+    if as_json:
+        typer.echo(monitor.to_json(monitor.collect(config)))
+        return
+    try:
+        while True:
+            screen = monitor.render(monitor.collect(config))
+            if once:
+                typer.echo(screen)
+                return
+            stamp = time.strftime("%H:%M:%S")
+            typer.echo(f"\033[2J\033[Hcodebaton watch · {stamp} · Ctrl+C to stop\n\n{screen}")
+            time.sleep(interval)
+    except KeyboardInterrupt:
+        typer.echo()
+
+
+@app.command("report")
+def report_(
+    since: Annotated[str, typer.Option("--since", help="Period: 24h, 7d, 4w or all.")] = "7d",
+    as_json: Annotated[bool, typer.Option("--json", help="JSON output.")] = False,
+    as_csv: Annotated[bool, typer.Option("--csv", help="CSV output (one row per agent).")] = False,
+    repo: RepoOpt = None,
+) -> None:
+    """Usage report for this repository from its audit log."""
+    root = _repo(repo)
+    try:
+        cutoff = report.parse_since(since, time.time())
+    except ValueError as exc:
+        typer.secho(f"--since: {exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(2) from exc
+    label = "all time" if since == "all" else f"last {since}"
+    entries = AuditLog(root / STATE_DIR / "audit.jsonl").read()
+    result = report.summarize(entries, cutoff, label)
+    if as_json:
+        typer.echo(report.to_json(result))
+    elif as_csv:
+        typer.echo(report.to_csv(result), nl=False)
+    else:
+        typer.echo(report.render(result))
+
+
+def _default_config() -> RouterConfig:
+    return RouterConfig.model_validate(yaml.safe_load(ROUTER_TEMPLATE))
 
 
 def _refresh_claude_usage(root: Path, config: RouterConfig) -> None:

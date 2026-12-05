@@ -36,7 +36,7 @@ jobs:
     runs-on: ubuntu-latest
     environment:
       name: pypi
-      url: https://pypi.org/p/agent-router
+      url: https://pypi.org/p/codebaton
     permissions:
       contents: read
       id-token: write  # Trusted Publishing to PyPI
@@ -50,5 +50,5 @@ jobs:
       - run: uv run pytest -q
       - run: uv build
       - name: Smoke-test the built wheel in a clean environment
-        run: uvx --isolated --from dist/*.whl agent-router --version
+        run: uvx --isolated --from dist/*.whl codebaton --version
       - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086  # v1.14.3

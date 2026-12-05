@@ -19,7 +19,7 @@ small commands run inside the session, so routing still works:
     Git checkpoint, then reads Codex's usage from its logs and, near/over the threshold,
     shows a desktop notification (Codex has no way to inject text into its own UI).
 
-Each command reads ``.agent_router/session.json``, written by the router when it opens the
+Each command reads ``.codebaton/session.json``, written by the router when it opens the
 session, so hooks stay fast (no config parsing) and know the agent, threshold and next agent.
 Hooks must never break the agent's session: every failure is swallowed.
 """
@@ -33,18 +33,18 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
-from agent_router.core.audit import AuditLog
-from agent_router.core.handoff import HandoffStore
-from agent_router.core.usage_cache import UsageCache
-from agent_router.plugins.base import UsageWindow
-from agent_router.plugins.usage.cached import CachedUsageReader
-from agent_router.plugins.usage.codex_logs import CodexLogsReader
+from codebaton.core.audit import AuditLog
+from codebaton.core.handoff import HandoffStore
+from codebaton.core.usage_cache import UsageCache
+from codebaton.plugins.base import UsageWindow
+from codebaton.plugins.usage.cached import CachedUsageReader
+from codebaton.plugins.usage.codex_logs import CodexLogsReader
 
 SESSION_FILE = "session.json"
 LABELS = {"claude_code": "Claude", "codex": "Codex", "ollama": "Ollama"}
 
 WRAP_UP_REASON = (
-    "agent-router: you are close to your usage threshold and another agent may take over "
+    "codebaton: you are close to your usage threshold and another agent may take over "
     "after this. Before stopping, bring HANDOFF.md fully up to date (## Goal, ## Done, "
     "## Next, ## Open questions) so a different agent can continue without asking, and "
     "append one line to decisions.log. Then stop."
@@ -67,7 +67,7 @@ def label(name: str | None) -> str:
 
 
 def session_path(repo: Path) -> Path:
-    return repo / ".agent_router" / SESSION_FILE
+    return repo / ".codebaton" / SESSION_FILE
 
 
 def save_session(repo: Path, state: SessionState) -> None:
@@ -106,7 +106,7 @@ def _windows_from_statusline(data: dict[str, Any]) -> dict[str, UsageWindow]:
 def statusline(repo: Path, raw: str, cache: UsageCache | None = None) -> str:
     state = load_session(repo)
     if state is None:
-        return "agent-router"
+        return "codebaton"
     try:
         data = json.loads(raw) if raw.strip() else {}
     except json.JSONDecodeError:
@@ -118,11 +118,11 @@ def statusline(repo: Path, raw: str, cache: UsageCache | None = None) -> str:
         if cached is None or cached[1] != windows:  # avoid rewriting on every refresh
             cache.save(state.agent, windows)
     if not windows:
-        return f"router · {label(state.agent)} usage n/a / {state.cap:.0f}%"
+        return f"baton · {label(state.agent)} usage n/a / {state.cap:.0f}%"
     five = windows.get("short")
     week = windows.get("long")
     percent = max(w.percent for w in windows.values())
-    parts = [f"router · {label(state.agent)}"]
+    parts = [f"baton · {label(state.agent)}"]
     if five:
         parts.append(f"5h {five.percent:.0f}%")
     if week:
@@ -149,9 +149,9 @@ def claude_stop(repo: Path, raw: str, cache: UsageCache | None = None) -> dict[s
         data = json.loads(raw) if raw.strip() else {}
     except json.JSONDecodeError:
         data = {}
-    audit = AuditLog(repo / ".agent_router" / "audit.jsonl")
+    audit = AuditLog(repo / ".codebaton" / "audit.jsonl")
     if state.git_checkpoint:
-        sha = HandoffStore(repo).checkpoint_turn(f"chore(agent-router): checkpoint ({state.agent})")
+        sha = HandoffStore(repo).checkpoint_turn(f"chore(codebaton): checkpoint ({state.agent})")
         if sha:
             audit.record("checkpoint", provider=state.agent, commit=sha)
     reading = CachedUsageReader(state.agent, cache or UsageCache()).used(5)
@@ -171,7 +171,7 @@ def claude_stop(repo: Path, raw: str, cache: UsageCache | None = None) -> dict[s
     if reading.percent >= state.cap:
         target = label(state.next_agent) if state.next_agent else "another agent"
         out["systemMessage"] = (
-            f"agent-router: {label(state.agent)} is at {reading.percent:.0f}% of its "
+            f"codebaton: {label(state.agent)} is at {reading.percent:.0f}% of its "
             f"{state.cap:.0f}% threshold. Type /exit to continue in {target}."
         )
     return out
@@ -190,7 +190,7 @@ def desktop_notify(message: str) -> None:
             "-e",
             "on run argv",
             "-e",
-            'display notification (item 1 of argv) with title "agent-router"',
+            'display notification (item 1 of argv) with title "codebaton"',
             "-e",
             "end run",
             message,
@@ -216,9 +216,9 @@ def codex_notify(
         event = {}
     if isinstance(event, dict) and event.get("type") not in {None, "agent-turn-complete"}:
         return
-    audit = AuditLog(repo / ".agent_router" / "audit.jsonl")
+    audit = AuditLog(repo / ".codebaton" / "audit.jsonl")
     if state.git_checkpoint:
-        sha = HandoffStore(repo).checkpoint_turn(f"chore(agent-router): checkpoint ({state.agent})")
+        sha = HandoffStore(repo).checkpoint_turn(f"chore(codebaton): checkpoint ({state.agent})")
         if sha:
             audit.record("checkpoint", provider=state.agent, commit=sha)
     if state.agent == "ollama":
@@ -250,7 +250,7 @@ def main(argv: list[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
     if len(args) < 2:
         print(
-            "usage: python -m agent_router.hooks <statusline|claude-stop|codex-notify> <repo>",
+            "usage: python -m codebaton.hooks <statusline|claude-stop|codex-notify> <repo>",
             file=sys.stderr,
         )
         return 2

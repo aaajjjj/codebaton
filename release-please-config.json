@@ -4,7 +4,7 @@
   "packages": {
     ".": {
       "release-type": "python",
-      "package-name": "agent-router",
+      "package-name": "codebaton",
       "initial-version": "0.1.0",
       "include-component-in-tag": false,
       "bump-minor-pre-major": true,
@@ -13,7 +13,7 @@
         {
           "type": "toml",
           "path": "uv.lock",
-          "jsonpath": "$.package[?(@.name.value=='agent-router')].version"
+          "jsonpath": "$.package[?(@.name.value=='codebaton')].version"
         }
       ]
     }

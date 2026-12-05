@@ -8,10 +8,10 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
-from agent_router.config import ProviderConfig
-from agent_router.core.usage_cache import UsageCache
-from agent_router.plugins.base import UsageReader, UsageReading, UsageWindow
-from agent_router.plugins.usage.manual import ManualCounter
+from codebaton.config import ProviderConfig
+from codebaton.core.usage_cache import UsageCache
+from codebaton.plugins.base import UsageReader, UsageReading, UsageWindow
+from codebaton.plugins.usage.manual import ManualCounter
 
 
 @dataclass(frozen=True)

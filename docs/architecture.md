@@ -11,7 +11,7 @@ build moved away from the original design is summarised in "Design evolution" be
 
 ```mermaid
 flowchart LR
-    dev["🧑‍💻 Developer"] -->|runs| router["🧭 agent-router"]
+    dev["🧑‍💻 Developer"] -->|runs| router["🧭 codebaton"]
     router -->|opens, with session hooks| claude["🟠 Claude Code CLI"]
     router -->|opens, with notify hook| codex["🟢 Codex CLI"]
     router -->|starts on demand| ollama["🦙 Ollama (local model)"]
@@ -27,16 +27,16 @@ using it showed that people want the agents' own interactive CLIs, so v0.1 shift
 
 | Original design | What v0.1 does | Why |
 |---|---|---|
-| Router runs each task headlessly (`claude -p`, `codex exec`) | Default opens the **real interactive CLI** with session-only hooks; headless kept as `agent-router run` | A router-owned chat was slow and lost native features (D-030) |
+| Router runs each task headlessly (`claude -p`, `codex exec`) | Default opens the **real interactive CLI** with session-only hooks; headless kept as `codebaton run` | A router-owned chat was slow and lost native features (D-030) |
 | Usage from token counts in local logs | Real **percentages** the providers report (Claude's rate-limit info, Codex `token_count` events) | Token totals don't map to plan limits (D-023) |
 | Auth Manager for subscriptions and API keys | Not built: each CLI uses its own login | The router never needs credentials |
 | Approval Gateway (terminal or notification, timeouts) | Interactive: each CLI's own prompts. `run`: profiles compiled to native flags | Native prompts already exist and are trusted |
-| Profiles: autonomous, per-session, per-task, org | `overnight`, `per_session`, `strict`, plus `allow_web` / `allow_push` / `allow_all_commands` | Org policy is out of scope for a personal tool |
+| Profiles: autonomous, per-session, per-task, org | `overnight`, `per_session`, `strict`, plus `allow_*` switches and a machine-wide organisation policy (`/etc/codebaton/policy.yaml`) | The org profile became a policy file IT can deploy |
 | Ollama through a harness such as OpenCode | Ollama through the Codex harness, or plain chat; memory check before install and load | Codex was already installed; OpenCode stays a candidate for a faster local harness |
 | Kept as designed | Config loader, budget manager, usage readers, router order, policy, handoff store (AGENTS.md, HANDOFF.md, decisions.log, git checkpoints), audit log, model tiers, plug-in Protocols, CI and security tooling | |
 | Still planned | Quality gates and style contract (M2), MCP server (M3), skills folder, Docker executor, email notifier, SBOM and signed provenance | |
 
-## Flow of `agent-router` (interactive, the default)
+## Flow of `codebaton` (interactive, the default)
 
 ```
 usage table ─▶ menu (Enter = first agent under threshold) ─▶ real CLI opens
@@ -47,7 +47,7 @@ usage table ─▶ menu (Enter = first agent under threshold) ─▶ real CLI op
              over threshold? ─▶ "Continue in <next>?" ─▶ next CLI opens with a takeover prompt
 ```
 
-## Flow of `agent-router run "<task>"`
+## Flow of `codebaton run "<task>"`
 
 ```
 task ─▶ model tier decision ─▶ approval (profile) ─▶ budget: % used per provider
@@ -81,6 +81,8 @@ task ─▶ model tier decision ─▶ approval (profile) ─▶ budget: % used 
 | `core/router.py` | `select_provider` + `Orchestrator` (the run loop and failover) |
 | `core/budget.py` | Percent used per provider; manual fallback; exhaustion marks |
 | `core/handoff.py` | AGENTS.md / HANDOFF.md / decisions.log, prompt building, git checkpoints |
+| `monitor.py` | `watch`: live usage windows, thresholds and reset countdowns (no network) |
+| `report.py` | `report`: sessions, hours, checkpoints and hand-overs from the audit log |
 | `core/policy.py` | Profiles → native CLI permission flags; approval points |
 | `core/model_routing.py` | Tier decision (rules, force-opus, classifier), tier → native model |
 | `core/audit.py` | JSONL audit log with credential redaction |
@@ -91,7 +93,7 @@ task ─▶ model tier decision ─▶ approval (profile) ─▶ budget: % used 
 | `plugins/executors/local.py` | Local subprocess executor |
 | `mcp/server.py` | Stub for the future MCP server |
 
-State lives in `<repo>/.agent_router/` (gitignored): `audit.jsonl`, `exhausted.json`,
+State lives in `<repo>/.codebaton/` (gitignored): `audit.jsonl`, `exhausted.json`,
 `manual_budget.json`.
 
 ## Verified CLI interfaces
@@ -120,7 +122,7 @@ Rate limits are detected from the result payload, JSONL events
     "seven_day": {"utilization": 0.17, "resetsAt": 1796767200, "status": "allowed"}}}}
 ```
 
-The router saves this in `~/.agent_router/usage_cache.json` after every reply (decision
+The router saves this in `~/.codebaton/usage_cache.json` after every reply (decision
 D-023).
 
 **Codex**: `~/.codex/sessions/YYYY/MM/DD/rollout-<ts>-<id>.jsonl`. Token-count events:

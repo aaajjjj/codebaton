@@ -17,9 +17,9 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from agent_router.config import TIER_ORDER, ModelRoutingConfig, Tier
-from agent_router.plugins.base import Executor
-from agent_router.plugins.providers._common import tail
+from codebaton.config import TIER_ORDER, ModelRoutingConfig, Tier
+from codebaton.plugins.base import Executor
+from codebaton.plugins.providers._common import tail
 
 CODEX_TIER_KEYS: dict[Tier, str] = {"haiku": "light", "sonnet": "medium", "opus": "top"}
 

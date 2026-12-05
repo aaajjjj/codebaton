@@ -2,8 +2,8 @@ from __future__ import annotations
 
 import pytest
 
-from agent_router.config import ModelRoutingConfig, default_model_routing
-from agent_router.core.model_routing import decide_tier, glob_to_regex, native_model, next_tier
+from codebaton.config import ModelRoutingConfig, default_model_routing
+from codebaton.core.model_routing import decide_tier, glob_to_regex, native_model, next_tier
 
 
 @pytest.fixture

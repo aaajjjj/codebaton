@@ -5,10 +5,10 @@ from pathlib import Path
 
 import pytest
 
-from agent_router.core.usage_cache import UsageCache, claude_windows_from_event
-from agent_router.plugins.base import UsageWindow
-from agent_router.plugins.usage.cached import CachedUsageReader
-from agent_router.plugins.usage.codex_logs import CodexLogsReader
+from codebaton.core.usage_cache import UsageCache, claude_windows_from_event
+from codebaton.plugins.base import UsageWindow
+from codebaton.plugins.usage.cached import CachedUsageReader
+from codebaton.plugins.usage.codex_logs import CodexLogsReader
 from tests.conftest import FIXTURES
 
 CODEX = FIXTURES / "codex_sessions"

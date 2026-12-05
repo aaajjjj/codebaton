@@ -1,6 +1,6 @@
 # Versioning and releases
 
-agent-router uses **Semantic Versioning** (`MAJOR.MINOR.PATCH`). Releases are automated
+codebaton uses **Semantic Versioning** (`MAJOR.MINOR.PATCH`). Releases are automated
 by [release-please](https://github.com/googleapis/release-please), and publishing uses
 **PyPI Trusted Publishing**. Nobody bumps versions or edits the changelog by hand.
 
@@ -19,7 +19,7 @@ While the version starts with `0.`, breaking changes bump the minor number (the
 `bump-minor-pre-major` option). Version 1.0.0 is a deliberate choice that says "the
 config and commands are stable".
 
-The router's own checkpoint commits are `chore(agent-router): ...`, so they never trigger
+The router's own checkpoint commits are `chore(codebaton): ...`, so they never trigger
 a release. When you squash-merge a pull request, its **title** becomes the commit message,
 so give PRs Conventional Commit titles.
 
@@ -42,8 +42,8 @@ Merging the PR makes the same workflow:
 3. upload to PyPI with Trusted Publishing (OIDC). No PyPI password or token is stored in
    GitHub.
 
-Users then upgrade with `pipx upgrade agent-router` (or `uv tool upgrade agent-router`,
-or `pip install -U agent-router`).
+Users then upgrade with `pipx upgrade codebaton` (or `uv tool upgrade codebaton`,
+or `pip install -U codebaton`).
 
 ## One-time setup (repository owner)
 
@@ -53,9 +53,9 @@ or `pip install -U agent-router`).
    yourself as a required reviewer so every upload waits for your click.
 3. **PyPI:** create an account with two-factor authentication, then go to
    <https://pypi.org/manage/account/publishing/> → **Add a new pending publisher**:
-   - PyPI project name: `agent-router`
+   - PyPI project name: `codebaton`
    - Owner: `aaajjjj`
-   - Repository name: `agent-router`
+   - Repository name: `codebaton`
    - Workflow name: `release.yml`
    - Environment name: `pypi`
 
@@ -64,7 +64,7 @@ or `pip install -U agent-router`).
 ## Notes
 
 - The current version lives in `pyproject.toml`. `.release-please-manifest.json` records
-  the last released version. `agent-router --version` reads the installed package.
+  the last released version. `codebaton --version` reads the installed package.
 - The Release PR is opened with the built-in `GITHUB_TOKEN`, so GitHub does not run CI on
   it. It only changes version numbers and the changelog, and the publish job runs the
   tests again before uploading.

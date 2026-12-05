@@ -11,24 +11,24 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal
 
-from agent_router.config import TIER_ORDER, ModelRoutingConfig, RouterConfig, Tier
-from agent_router.core.audit import AuditLog
-from agent_router.core.budget import BudgetManager, ProviderUsage
-from agent_router.core.handoff import HandoffStore, Snapshot
-from agent_router.core.model_routing import (
+from codebaton.config import TIER_ORDER, ModelRoutingConfig, RouterConfig, Tier
+from codebaton.core.audit import AuditLog
+from codebaton.core.budget import BudgetManager, ProviderUsage
+from codebaton.core.handoff import HandoffStore, Snapshot
+from codebaton.core.model_routing import (
     Classifier,
     TierDecision,
     decide_tier,
     native_model,
     next_tier,
 )
-from agent_router.core.policy import (
+from codebaton.core.policy import (
     Confirm,
     compile_flags,
     needs_attempt_approval,
     needs_session_approval,
 )
-from agent_router.plugins.base import (
+from codebaton.plugins.base import (
     Executor,
     ProviderAdapter,
     RunContext,
@@ -104,7 +104,7 @@ class Orchestrator:
             )
             self.audit.record("handoff_written_by_router", reason=done)
         if not decision_done:
-            self.handoff.append_decision("agent-router", done)
+            self.handoff.append_decision("codebaton", done)
 
     def _run_gates(self) -> tuple[bool, str]:
         for command in self.config.gates:
@@ -141,7 +141,7 @@ class Orchestrator:
         )
         profile = self.config.profile
         if needs_session_approval(profile):
-            approved = self.confirm(f"Run task with agent-router (profile {profile})?")
+            approved = self.confirm(f"Run task with codebaton (profile {profile})?")
             self.audit.record("approval", scope="session", approved=approved)
             if not approved:
                 return RunOutcome("denied", "Session not approved; nothing ran.")
@@ -226,7 +226,7 @@ class Orchestrator:
                     done=f"{name} hit a rate limit mid-task; switching provider.",
                     next_step=f"Resume and finish the task: {task_text}",
                 )
-                self._checkpoint(f"chore(agent-router): checkpoint, {name} rate-limited")
+                self._checkpoint(f"chore(codebaton): checkpoint, {name} rate-limited")
                 continue
 
             if result.status is RunStatus.ERROR:
@@ -236,7 +236,7 @@ class Orchestrator:
                     done=f"{name} failed: {result.detail[-200:] or 'non-zero exit'}",
                     next_step=f"Investigate the failure, then retry: {task_text}",
                 )
-                sha = self._checkpoint(f"chore(agent-router): checkpoint, {name} failed")
+                sha = self._checkpoint(f"chore(codebaton): checkpoint, {name} failed")
                 return RunOutcome(
                     "error", f"{name} failed; see audit log.", name, tier, attempts, sha
                 )
@@ -263,16 +263,16 @@ class Orchestrator:
                 self.audit.record("gate_failed", provider=name, tier=tier, command=failed)
                 up = next_tier(tier)
                 if up is not None and not tier_retry_used:
-                    self._checkpoint(f"chore(agent-router): checkpoint, gates failed on {tier}")
+                    self._checkpoint(f"chore(codebaton): checkpoint, gates failed on {tier}")
                     self.audit.record("tier_retry", from_tier=tier, to_tier=up)
                     tier, tier_retry_used = up, True
                     continue
-                sha = self._checkpoint(f"chore(agent-router): {name} ({tier}), gates failed")
+                sha = self._checkpoint(f"chore(codebaton): {name} ({tier}), gates failed")
                 return RunOutcome(
                     "gates_failed", f"Gate failed: {failed}", name, tier, attempts, sha
                 )
 
-            sha = self._checkpoint(f"chore(agent-router): {name} ({tier}): {task_text[:60]}")
+            sha = self._checkpoint(f"chore(codebaton): {name} ({tier}): {task_text[:60]}")
             return RunOutcome("ok", f"Done by {name} ({tier}).", name, tier, attempts, sha)
 
 

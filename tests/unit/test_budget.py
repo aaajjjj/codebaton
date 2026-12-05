@@ -2,9 +2,11 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from agent_router.config import ProviderConfig
-from agent_router.core.budget import BudgetManager
-from agent_router.plugins.base import UsageReading
+import pytest
+
+from codebaton.config import ProviderConfig
+from codebaton.core.budget import BudgetManager
+from codebaton.plugins.base import UsageReading
 from tests.conftest import FixedReader
 
 
@@ -63,3 +65,15 @@ def test_exhausted_reports_100_until_window_resets(tmp_path: Path) -> None:
     assert u.exhausted and u.percent == 100.0 and not u.under_cap
     clock.t += 5 * 3600 + 1
     assert not bm.usage("claude_code").exhausted
+
+
+def test_router_home_moves_legacy_folder(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from codebaton.core.usage_cache import router_home
+
+    monkeypatch.delenv("CODEBATON_HOME", raising=False)
+    monkeypatch.setenv("HOME", str(tmp_path))
+    (tmp_path / ".agent_router").mkdir()
+    (tmp_path / ".agent_router" / "models.json").write_text("{}", encoding="utf-8")
+    assert router_home() == tmp_path / ".codebaton"
+    assert (tmp_path / ".codebaton" / "models.json").exists()
+    assert not (tmp_path / ".agent_router").exists()

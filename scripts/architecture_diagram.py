@@ -63,7 +63,7 @@ add(
     f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" '
     "font-family=\"-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif\">"
 )
-add("<title>agent-router component diagram (C4 level 3)</title>")
+add("<title>codebaton component diagram (C4 level 3)</title>")
 add("""<defs>
 <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#5f6368"/></marker>
 <marker id="ahs" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#9aa0a6"/></marker>
@@ -78,7 +78,7 @@ add("""<defs>
 .badge{font-size:10px;font-weight:800;fill:#202124;letter-spacing:.6px}
 </style></defs>""")
 add(f'<rect width="{W}" height="{H}" fill="#ffffff"/>')
-add('<text x="40" y="44" class="h">agent-router: how it works</text>')
+add('<text x="40" y="44" class="h">codebaton: how it works</text>')
 add(
     '<text x="40" y="68" class="sub">Component diagram (C4 level 3). Solid boxes are built in v0.1; dashed boxes are the next milestones.</text>'
 )
@@ -87,7 +87,7 @@ add(
 add(
     '<rect x="300" y="96" width="660" height="870" rx="16" fill="#fafbff" stroke="#3367d6" stroke-width="1.5" stroke-dasharray="4 4"/>'
 )
-add('<text x="318" y="120" class="lbl">AGENT-ROUTER  ·  Python CLI on your machine</text>')
+add('<text x="318" y="120" class="lbl">CODEBATON  ·  Python CLI on your machine</text>')
 # external group boundary
 add(
     '<rect x="1000" y="96" width="260" height="420" rx="16" fill="none" stroke="#5f6368" stroke-width="1.5" stroke-dasharray="4 4"/>'
@@ -98,7 +98,7 @@ C1, C2, C3, BW = 322, 540, 758, 180
 R1, R2, R3, R4, BH = 140, 290, 440, 590, 104
 
 # people / external (left)
-box(24, R1, 226, BH, "person", "🧑‍💻 You", ["type `agent-router`", "in any git project"])
+box(24, R1, 226, BH, "person", "🧑‍💻 You", ["type `codebaton`", "in any git project"])
 box(
     24,
     R3,
@@ -124,7 +124,7 @@ box(
 )
 
 # core
-box(C1, R1, BW, BH, "core", "⌨️ CLI", ["start · use · status", "install-model · init"], "cli.py")
+box(C1, R1, BW, BH, "core", "⌨️ CLI", ["start · use · watch", "status · report · init"], "cli.py")
 box(
     C2,
     R1,
@@ -142,8 +142,8 @@ box(
     BH,
     "core",
     "🛡️ Policy",
-    ["web / push / commands", "→ native CLI flags"],
-    "core/policy.py",
+    ["org policy + allow_*", "→ native CLI flags"],
+    "config.py · core/policy.py",
 )
 box(
     C1,
@@ -197,6 +197,16 @@ box(
     "🪝 Session hooks",
     ["status line, Stop hook,", "Codex notify"],
     "hooks.py",
+)
+box(
+    C1,
+    R4,
+    BW,
+    BH,
+    "core",
+    "📈 Watch & report",
+    ["live bars, reset times;", "team report (JSON/CSV)"],
+    "monitor.py · report.py",
 )
 box(
     C2,
@@ -334,5 +344,7 @@ arrow(
 )
 arrow([(250, 908), (C1, 908)], dashed=True, color="#9aa0a6")
 arrow([(C3 + BW, 940), (1272, 940), (1272, 440), (1240, 440)], dashed=True, color="#9aa0a6")
+arrow([(C1 + BW / 2, R3 + BH), (C1 + BW / 2, R4)])
+arrow([(C2, R4 + 52), (C1 + BW, R4 + 52)])
 add("</svg>")
 Path(sys.argv[1]).write_text("\n".join(out), encoding="utf-8")

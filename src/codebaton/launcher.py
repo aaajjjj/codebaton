@@ -1,4 +1,4 @@
-"""Open the real agent CLI with routing attached (the default ``agent-router`` command).
+"""Open the real agent CLI with routing attached (the default ``codebaton`` command).
 
 The router never sits between you and the agent: it shows usage, picks (or lets you pick)
 an agent, then hands the terminal to that agent's own interactive CLI, so every native
@@ -28,18 +28,18 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from agent_router.config import RouterConfig
-from agent_router.core.budget import ProviderUsage
+from codebaton.config import RouterConfig
+from codebaton.core.budget import ProviderUsage
 
 INTERACTIVE_BINARIES = {"claude_code": "claude", "codex": "codex"}
 
 CLAUDE_CONVENTIONS = (
-    "This repository uses shared notes for a multi-agent workflow (managed by agent-router): "
+    "This repository uses shared notes for a multi-agent workflow (managed by codebaton): "
     "AGENTS.md holds the goal and conventions, HANDOFF.md the current state (Goal, Done, Next, "
     "Open questions). Read them before substantial work. After work that changes files, update "
     "HANDOFF.md's Done/Next in a line or two and keep the file short (under ~60 lines; move "
     "old detail to decisions.log); plain questions need no update. Do not make git "
-    "commits yourself: agent-router saves a checkpoint after every reply."
+    "commits yourself: codebaton saves a checkpoint after every reply."
 )
 
 
@@ -59,7 +59,7 @@ class OllamaInfo:
 
 def detect_ollama(which: Callable[[str], str | None] | None = None) -> OllamaInfo:
     """Is Ollama installed, and which models are on disk (works while the server is off)."""
-    from agent_router.local_models import installed_models
+    from codebaton.local_models import installed_models
 
     which = which or shutil.which
     if which("ollama") is None:
@@ -101,10 +101,10 @@ def build_menu(
         if not ollama.installed:
             label, ok = "ollama       [not installed: 'ollama' not on PATH]", False
         elif model is None:
-            label, ok = "ollama       [no local model yet: run 'agent-router install-model']", False
+            label, ok = "ollama       [no local model yet: run 'codebaton install-model']", False
         elif not _downloaded(model, ollama.models):
             label, ok = (
-                f"ollama       [{model} not installed: run 'agent-router install-model']",
+                f"ollama       [{model} not installed: run 'codebaton install-model']",
                 False,
             )
         elif config.ollama.mode == "chat":
@@ -158,7 +158,7 @@ def session_prompt(task: str | None, takeover_from: str | None) -> str:
 
 
 def hook_command(python: str, *args: str) -> str:
-    return " ".join(shlex.quote(a) for a in [python, "-m", "agent_router.hooks", *args])
+    return " ".join(shlex.quote(a) for a in [python, "-m", "codebaton.hooks", *args])
 
 
 def claude_settings(repo: Path, python: str) -> dict[str, object]:
@@ -210,7 +210,7 @@ def launch_argv(
             argv += ["-m", model]
         if reasoning_effort:
             argv += ["-c", f'model_reasoning_effort="{reasoning_effort}"']
-        notify = [python, "-m", "agent_router.hooks", "codex-notify", str(repo)]
+        notify = [python, "-m", "codebaton.hooks", "codex-notify", str(repo)]
         argv += ["-c", f"notify={json.dumps(notify)}"]  # a JSON string list is valid TOML
         return [*argv, prompt] if prompt else argv
     if key == "ollama":
@@ -219,7 +219,7 @@ def launch_argv(
         )
         if not ollama_via_codex:
             return ["ollama", "run", chosen]
-        notify = [python, "-m", "agent_router.hooks", "codex-notify", str(repo)]
+        notify = [python, "-m", "codebaton.hooks", "codex-notify", str(repo)]
         argv = [
             "codex",
             "--oss",

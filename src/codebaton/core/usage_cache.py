@@ -1,7 +1,7 @@
 """Per-user cache of provider-reported usage percentages.
 
-Usage is account-wide (not per repo), so the cache lives in ``~/.agent_router/``
-(override with ``AGENT_ROUTER_HOME``). Adapters return the usage a provider reports with
+Usage is account-wide (not per repo), so the cache lives in ``~/.codebaton/``
+(override with ``CODEBATON_HOME``). Adapters return the usage a provider reports with
 each reply; the router saves it here and usage readers read it back.
 
 Claude Code reports usage in its ``-p --output-format stream-json`` output as a
@@ -17,11 +17,22 @@ import os
 import time
 from pathlib import Path
 
-from agent_router.plugins.base import UsageWindow
+from codebaton.plugins.base import UsageWindow
+
+LEGACY_HOME = ".agent_router"  # name before the project was renamed to codebaton
 
 
 def router_home() -> Path:
-    return Path(os.environ.get("AGENT_ROUTER_HOME", Path.home() / ".agent_router"))
+    if "CODEBATON_HOME" in os.environ:
+        return Path(os.environ["CODEBATON_HOME"])
+    home = Path.home() / ".codebaton"
+    legacy = Path.home() / LEGACY_HOME
+    if not home.exists() and legacy.is_dir():
+        try:
+            legacy.rename(home)  # one-time move of the usage cache and model estimates
+        except OSError:
+            return legacy
+    return home
 
 
 def default_cache_path() -> Path:
