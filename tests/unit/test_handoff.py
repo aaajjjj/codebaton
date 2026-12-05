@@ -68,3 +68,70 @@ def test_git_checkpoint_outside_repo_is_skipped(tmp_path: Path) -> None:
     store = HandoffStore(tmp_path)
     store.init_files()
     assert store.git_checkpoint("x") is None
+
+
+# --- per-turn checkpoints: never commit work that was already uncommitted ---------------------
+
+
+def _git(repo: Path, *args: str) -> str:
+    return subprocess.run(
+        ["git", *args], cwd=repo, capture_output=True, text=True, check=True
+    ).stdout
+
+
+def _committed_files(repo: Path) -> set[str]:
+    return set(_git(repo, "show", "--name-only", "--format=", "HEAD").split())
+
+
+def test_checkpoint_turn_leaves_pre_existing_work_alone(git_repo: Path) -> None:
+    (git_repo / ".gitignore").write_text(".agent_router/\n", encoding="utf-8")
+    _git(git_repo, "add", ".gitignore")
+    _git(git_repo, "commit", "-qm", "ignore state")
+    # The user's own unfinished work, before the agent session starts:
+    (git_repo / "mine.txt").write_text("user draft", encoding="utf-8")
+    (git_repo / "README.md").write_text("user edit\n", encoding="utf-8")
+    (git_repo / "staged.txt").write_text("staged by user", encoding="utf-8")
+    _git(git_repo, "add", "staged.txt")
+    store = HandoffStore(git_repo)
+    store.save_baseline()
+    # The agent's turn: a new file, and a further edit to a file that was already dirty.
+    (git_repo / "agent.py").write_text("print('hi')\n", encoding="utf-8")
+    (git_repo / "README.md").write_text("user edit\nagent line\n", encoding="utf-8")
+    sha = store.checkpoint_turn("chore(agent-router): checkpoint (codex)")
+    assert sha is not None
+    assert _committed_files(git_repo) == {"agent.py", "README.md"}
+    status = _git(git_repo, "status", "--porcelain")
+    assert "?? mine.txt" in status and "A  staged.txt" in status  # untouched, still staged
+    # Nothing new: no empty commit.
+    assert store.checkpoint_turn("again") is None
+
+
+def test_checkpoint_turn_commits_deletions(git_repo: Path) -> None:
+    store = HandoffStore(git_repo)
+    store.save_baseline()
+    (git_repo / "README.md").unlink()
+    assert store.checkpoint_turn("chore: remove readme") is not None
+    assert "README.md" not in _git(git_repo, "ls-files")
+
+
+def test_checkpoint_turn_without_baseline_commits_nothing(git_repo: Path) -> None:
+    store = HandoffStore(git_repo)
+    (git_repo / "unknown.txt").write_text("whose is this?", encoding="utf-8")
+    assert store.checkpoint_turn("checkpoint") is None  # session from an older version
+    assert store.load_baseline() is not None
+    (git_repo / "next.txt").write_text("agent", encoding="utf-8")
+    assert store.checkpoint_turn("checkpoint") is not None
+    assert _committed_files(git_repo) == {"next.txt"}
+
+
+def test_checkpoint_turn_retries_after_refused_commit(git_repo: Path) -> None:
+    hook = git_repo / ".git" / "hooks" / "pre-commit"
+    hook.write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
+    hook.chmod(0o755)
+    store = HandoffStore(git_repo)
+    store.save_baseline()
+    (git_repo / "secret.txt").write_text("blocked", encoding="utf-8")
+    assert store.checkpoint_turn("checkpoint") is None
+    hook.unlink()
+    assert store.checkpoint_turn("checkpoint") is not None  # still pending, not adopted
+    assert _committed_files(git_repo) == {"secret.txt"}

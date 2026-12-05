@@ -1,16 +1,25 @@
 [project]
 name = "agent-router"
 version = "0.1.0"
-description = "Failover router for coding agents: picks the highest-preference agent under its usage cap, runs it headlessly, and keeps shared memory so the next agent can resume."
+description = "Keep coding when an AI agent hits its usage limit: opens the real Claude Code, Codex or a local Ollama model, shows usage against your threshold, and hands work over with shared notes and git checkpoints."
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
 requires-python = ">=3.11"
+authors = [{ name = "aaajjjj" }]
+keywords = ["claude-code", "codex", "ollama", "ai-agents", "coding-agent", "cli", "rate-limit", "failover"]
 classifiers = [
-    "Development Status :: 2 - Pre-Alpha",
+    "Development Status :: 3 - Alpha",
     "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Operating System :: MacOS",
+    "Operating System :: POSIX :: Linux",
     "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
     "Topic :: Software Development",
+    "Typing :: Typed",
 ]
 dependencies = [
     "typer>=0.12",
@@ -18,9 +27,15 @@ dependencies = [
     "pyyaml>=6.0",
 ]
 
+[project.urls]
+Homepage = "https://github.com/aaajjjj/agent-router"
+Documentation = "https://github.com/aaajjjj/agent-router#readme"
+Changelog = "https://github.com/aaajjjj/agent-router/blob/main/CHANGELOG.md"
+Issues = "https://github.com/aaajjjj/agent-router/issues"
+
 [project.scripts]
 agent-router = "agent_router.cli:main"
-agent-router-mcp = "agent_router.mcp.server:main"
+# agent-router-mcp (src/agent_router/mcp/server.py) is added back when the MCP server ships.
 
 [dependency-groups]
 dev = [
@@ -47,6 +62,7 @@ ignore = [
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S101", "S105", "S106", "S108"]
+"scripts/architecture_diagram.py" = ["E501"]  # long SVG markup lines
 
 [tool.mypy]
 python_version = "3.11"

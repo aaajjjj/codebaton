@@ -13,11 +13,17 @@ work going when an agent nears its threshold. Personal use first; open source / 
 - Measured: local agent mode via Codex is slow on 18 GB (Codex sends ~47K tokens; 78 s first
   reply with llama3.2:1b); chat mode answers in ~1 s. See docs/decisions.md D-038..D-040.
 
+- Open-source prep (D-041..D-043): git-repo warning, safe permission defaults, `--version`,
+  README for strangers with C4 L3 diagram, release-please + PyPI Trusted Publishing.
+
 ## Next
-- User tests `agent-router use ollama --chat` and `agent-router use ollama`.
-- Milestone 2 (quality gates, style contract) per the architecture PDF.
+- User reviews the open-source prep diff, commits and pushes (assistant must not push).
+- Owner one-time setup in docs/releasing.md (Actions PR permission, `pypi` environment,
+  PyPI pending publisher), then make the repo public.
+- PDF removed from local history (2026-12-05); owner force-pushes when ready
+  (`git push --force-with-lease origin main`). Backup: ~/Projects/agent-router-backup-20261205.bundle
+- Milestone 2 (quality gates, style contract) per the local design brief (docs/design/).
 - Later: lighter local agent harness (e.g. OpenCode) so small models can edit code quickly.
 
 ## Open questions
-- End-of-session checkpoints commit everything uncommitted in the repo (by design); revisit
-  if that surprises users.
+- (none)

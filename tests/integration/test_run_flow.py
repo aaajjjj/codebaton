@@ -82,7 +82,7 @@ def test_claude_cap_zero_sends_task_to_codex_and_updates_handoff(git_repo: Path)
     assert outcome.status == "ok" and outcome.provider == "codex"
     assert [c[0][0] for c in ex.calls] == ["codex"]  # Claude never called
     assert "codex did the task" in (git_repo / "HANDOFF.md").read_text(encoding="utf-8")
-    assert outcome.commit and git_log(git_repo)[0].startswith("agent-router: codex")
+    assert outcome.commit and git_log(git_repo)[0].startswith("chore(agent-router): codex")
     route = next(e for e in audit.read() if e["event"] == "route")
     assert route["chosen"] == "codex" and route["usage"]["claude_code"]["cap"] == 0
 
@@ -280,7 +280,7 @@ def test_start_opens_claude_then_hands_over_to_codex(
     log = subprocess.run(
         ["git", "log", "--format=%s"], cwd=git_repo, capture_output=True, text=True
     ).stdout
-    assert "agent-router: end of claude_code session" in log
+    assert "chore(agent-router): end of claude_code session" in log
 
 
 def test_start_direct_agent_and_model_without_menu(
@@ -322,16 +322,40 @@ def test_use_command_opens_named_agent(git_repo: Path, monkeypatch: pytest.Monke
     assert CliRunner().invoke(app, ["use", "gemini", "--repo", str(git_repo)]).exit_code == 2
 
 
-def test_first_use_offers_setup(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_first_use_offers_setup(git_repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     _no_extras(monkeypatch)
     monkeypatch.setattr("agent_router.cli.discover_codex_models", lambda: None)
     monkeypatch.setattr("agent_router.cli._run_agent", lambda argv, cwd: 0)
-    declined = CliRunner().invoke(app, ["use", "claude", "--repo", str(tmp_path)], input="n\n")
-    assert declined.exit_code == 0 and not (tmp_path / "router.yaml").exists()
-    accepted = CliRunner().invoke(app, ["use", "claude", "--repo", str(tmp_path)], input="\n")
+    declined = CliRunner().invoke(app, ["use", "claude", "--repo", str(git_repo)], input="n\n")
+    assert declined.exit_code == 0 and not (git_repo / "router.yaml").exists()
+    accepted = CliRunner().invoke(app, ["use", "claude", "--repo", str(git_repo)], input="\n")
     assert accepted.exit_code == 0, accepted.output
     assert "not set up for agent-router yet" in accepted.output
-    assert (tmp_path / "router.yaml").exists() and (tmp_path / "HANDOFF.md").exists()
+    assert (git_repo / "router.yaml").exists() and (git_repo / "HANDOFF.md").exists()
+
+
+def test_outside_git_warns_and_defaults_to_no(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _no_extras(monkeypatch)
+    monkeypatch.setattr("agent_router.cli.discover_codex_models", lambda: None)
+    monkeypatch.setattr("agent_router.cli._run_agent", lambda argv, cwd: 0)
+    folder = tmp_path / "not-a-repo"
+    folder.mkdir()
+    declined = CliRunner().invoke(app, ["use", "claude", "--repo", str(folder)], input="\n")
+    assert declined.exit_code == 0 and "not a git repository" in declined.output
+    assert not (folder / "router.yaml").exists()
+    accepted = CliRunner().invoke(app, ["use", "claude", "--repo", str(folder)], input="y\n")
+    assert accepted.exit_code == 0 and (folder / "router.yaml").exists()
+
+
+def test_repo_defaults_to_git_top_level(git_repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from agent_router.cli import _repo
+
+    sub = git_repo / "src" / "deep"
+    sub.mkdir(parents=True)
+    monkeypatch.chdir(sub)
+    assert _repo(None) == git_repo.resolve()
 
 
 def test_help_explains_everyday_use() -> None:
@@ -362,3 +386,10 @@ def test_use_ollama_chat_starts_and_stops_server(
     assert result.exit_code == 0, result.output
     assert launched == [["ollama", "run", "llama3.2:1b"]]
     assert events == ["start", "stop:proc"]
+
+
+def test_version_flag() -> None:
+    from agent_router import __version__
+
+    result = CliRunner().invoke(app, ["--version"])
+    assert result.exit_code == 0 and result.output.strip() == f"agent-router {__version__}"

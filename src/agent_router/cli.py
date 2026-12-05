@@ -102,31 +102,60 @@ providers:            # preference order: first provider under its cap wins
     cap_percent: 50
 profile: per_session  # overnight | per_session | strict
 executor: local
-# Personal-use switches (the strict profile ignores them):
-allow_web: true       # agents may browse / search the web
-allow_push: true      # agents may run `git push`
-allow_all_commands: true  # agents may run any shell command (npm, python, ...)
+# Extra permissions for unattended `agent-router run` (and Codex web search). Off by
+# default; set to true if you trust the agents in this repo. `strict` ignores them.
+allow_web: false          # agents may browse / search the web
+allow_push: false         # agents may run `git push`
+allow_all_commands: false # agents may run any shell command (npm, python, ...)
 warn_margin_percent: 5    # this close to a threshold, the agent is asked for a full handoff
 git_checkpoint: true      # commit a checkpoint after every agent reply
 ollama:               # local model, shown in the agent menu; runs through Codex's agent
   enabled: true
-  # model: gpt-oss:20b   # default: first model from `ollama list`
+  # model: llama3.2:1b   # set by `agent-router install-model`; default: first installed
 # gates: ["uv run pytest -q"]   # optional checks after each task; failure retries one tier up
 """
 
 GITIGNORE_LINES = [ROUTER_FILE, f"{STATE_DIR}/", ".env"]
 
 
+def _git_root(path: Path) -> Path | None:
+    """Top folder of the git repository containing ``path``, or None outside git."""
+    try:
+        out = subprocess.run(
+            ["git", "rev-parse", "--show-toplevel"],
+            cwd=path,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    except OSError:  # git not installed
+        return None
+    return Path(out.stdout.strip()).resolve() if out.returncode == 0 else None
+
+
 def _repo(repo: Path | None) -> Path:
-    return (repo or Path.cwd()).resolve()
+    """--repo if given; otherwise the git repo around the current folder (or the folder)."""
+    if repo is not None:
+        return repo.resolve()
+    cwd = Path.cwd().resolve()
+    return _git_root(cwd) or cwd
 
 
 def _ensure_setup(repo: Path) -> None:
     """First use in a folder: offer to create router.yaml and the shared notes."""
     if (repo / ROUTER_FILE).exists():
         return
-    typer.echo(f"{repo.name} is not set up for agent-router yet.")
-    if not typer.confirm(
+    typer.echo(f"{repo} is not set up for agent-router yet.")
+    if _git_root(repo) is None:
+        typer.secho(
+            "Warning: this folder is not a git repository. agent-router saves progress as git\n"
+            "commits, so there would be no checkpoints, and its setup files would be created\n"
+            "right here. Usually you want to `cd` into a project first (or run `git init`).",
+            fg=typer.colors.YELLOW,
+        )
+        if not typer.confirm("Set up this folder anyway?", default=False):
+            raise typer.Exit(0)
+    elif not typer.confirm(
         "Set it up now? (creates router.yaml, AGENTS.md, HANDOFF.md)", default=True
     ):
         raise typer.Exit(0)
@@ -147,11 +176,29 @@ def _budget(repo: Path, config: RouterConfig) -> BudgetManager:
     return BudgetManager(config.providers, readers, repo / STATE_DIR, usage_cache=UsageCache())
 
 
-RepoOpt = Annotated[Path | None, typer.Option("--repo", help="Repository (default: cwd).")]
+RepoOpt = Annotated[
+    Path | None, typer.Option("--repo", help="Repository (default: the git repo you are in).")
+]
+
+
+def _print_version(value: bool) -> None:
+    if value:
+        from agent_router import __version__
+
+        typer.echo(f"agent-router {__version__}")
+        raise typer.Exit()
 
 
 @app.callback(invoke_without_command=True)
-def _default(ctx: typer.Context) -> None:
+def _default(
+    ctx: typer.Context,
+    version: Annotated[
+        bool,
+        typer.Option(
+            "--version", "-V", callback=_print_version, is_eager=True, help="Show version."
+        ),
+    ] = False,
+) -> None:
     """Bare `agent-router` opens an agent session (same as `agent-router start`)."""
     if ctx.invoked_subcommand is None:
         start(task=None, agent=None, model=None, chat=False, repo=None)
@@ -369,6 +416,7 @@ def start(
         )
         start_sha = _head(root)
         before = store.snapshot()
+        store.save_baseline()  # checkpoints will leave already-uncommitted work alone
 
         where = f" on {native}" if native else ""
         typer.secho(
@@ -389,7 +437,7 @@ def start(
 
         # Default behaviour after every session: save a checkpoint (free, no tokens).
         sha = (
-            store.git_checkpoint(f"agent-router: end of {name} session")
+            store.checkpoint_turn(f"chore(agent-router): end of {name} session")
             if (config.git_checkpoint)
             else None
         )
@@ -403,7 +451,7 @@ def start(
                     + "\n".join(f"- {line.strip()}" for line in changed)
                     + "\n"
                 )
-            sha = store.git_checkpoint("agent-router: handoff note") or sha
+            sha = store.checkpoint_turn("chore(agent-router): handoff note") or sha
         if sha:
             typer.echo(f"Checkpoint saved: {sha[:12]}")
 

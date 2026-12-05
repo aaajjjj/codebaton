@@ -6,6 +6,7 @@ import json
 import subprocess
 from pathlib import Path
 
+from agent_router.core.handoff import HandoffStore
 from agent_router.core.usage_cache import UsageCache
 from agent_router.hooks import (
     WRAP_UP_REASON,
@@ -37,6 +38,7 @@ def claude_session(repo: Path, cap: float = 50) -> None:
     save_session(
         repo, SessionState(agent="claude_code", cap=cap, warn_margin=5, next_agent="codex")
     )
+    HandoffStore(repo).save_baseline()  # as the launcher does when a session opens
 
 
 def git_log(repo: Path) -> list[str]:
@@ -81,7 +83,7 @@ def test_stop_hook_checkpoints_changed_files(git_repo: Path) -> None:
     (git_repo / ".gitignore").write_text(".agent_router/\ncache.json\n", encoding="utf-8")
     (git_repo / "index.html").write_text("<h1>hi</h1>", encoding="utf-8")
     assert claude_stop(git_repo, "{}", cache_at(git_repo, 10)) == {}
-    assert git_log(git_repo)[0] == "agent-router: checkpoint (claude_code)"
+    assert git_log(git_repo)[0] == "chore(agent-router): checkpoint (claude_code)"
 
 
 def test_stop_hook_asks_for_handoff_once_near_threshold(git_repo: Path) -> None:
@@ -128,6 +130,7 @@ class FixedCodex:
 
 def codex_session(repo: Path) -> None:
     save_session(repo, SessionState(agent="codex", cap=50, warn_margin=5, next_agent="claude_code"))
+    HandoffStore(repo).save_baseline()
 
 
 def test_codex_notify_checkpoints_and_warns_once_per_level(git_repo: Path) -> None:
@@ -137,7 +140,7 @@ def test_codex_notify_checkpoints_and_warns_once_per_level(git_repo: Path) -> No
     event = json.dumps({"type": "agent-turn-complete"})
     (git_repo / "a.txt").write_text("x", encoding="utf-8")
     codex_notify(git_repo, event, FixedCodex(20), sent.append)  # type: ignore[arg-type]
-    assert sent == [] and git_log(git_repo)[0] == "agent-router: checkpoint (codex)"
+    assert sent == [] and git_log(git_repo)[0] == "chore(agent-router): checkpoint (codex)"
     codex_notify(git_repo, event, FixedCodex(46), sent.append)  # type: ignore[arg-type]
     codex_notify(git_repo, event, FixedCodex(47), sent.append)  # type: ignore[arg-type]
     assert len(sent) == 1 and "near its threshold" in sent[0]
@@ -169,8 +172,9 @@ def test_main_never_raises(tmp_path: Path) -> None:
 
 def test_codex_notify_for_local_model_only_checkpoints(git_repo: Path) -> None:
     save_session(git_repo, SessionState(agent="ollama", cap=100, warn_margin=0, next_agent=None))
+    HandoffStore(git_repo).save_baseline()
     (git_repo / ".gitignore").write_text(".agent_router/\n", encoding="utf-8")
     (git_repo / "b.txt").write_text("y", encoding="utf-8")
     sent: list[str] = []
     codex_notify(git_repo, "{}", FixedCodex(99), sent.append)  # type: ignore[arg-type]
-    assert sent == [] and git_log(git_repo)[0] == "agent-router: checkpoint (ollama)"
+    assert sent == [] and git_log(git_repo)[0] == "chore(agent-router): checkpoint (ollama)"

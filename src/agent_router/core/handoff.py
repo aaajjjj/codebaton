@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import subprocess
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -11,6 +12,9 @@ from pathlib import Path
 AGENTS_FILE = "AGENTS.md"
 HANDOFF_FILE = "HANDOFF.md"
 DECISIONS_FILE = "decisions.log"
+STATE_DIR = ".agent_router"
+BASELINE_FILE = "baseline.json"
+DELETED = "<deleted>"
 
 AGENTS_TEMPLATE = """# AGENTS.md
 
@@ -132,21 +136,116 @@ class HandoffStore:
         with self.decisions_path.open("a", encoding="utf-8") as fh:
             fh.write(line)
 
-    def git_checkpoint(self, message: str) -> str | None:
-        """Commit all changes as a checkpoint. Returns the commit SHA, or None if skipped."""
+    def _git(self, *args: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            ["git", *args], cwd=self.repo, capture_output=True, text=True, check=False
+        )
+
+    def git_checkpoint(self, message: str, paths: list[str] | None = None) -> str | None:
+        """Commit a checkpoint. Returns the commit SHA, or None if skipped.
+
+        ``paths=None`` commits every change (used by unattended ``run``, which owns the repo).
+        With ``paths``, only those files are staged and committed; anything else the user
+        has changed or staged is left exactly as it was.
+        """
         if not (self.repo / ".git").exists():
             return None
-
-        def git(*args: str) -> subprocess.CompletedProcess[str]:
-            return subprocess.run(
-                ["git", *args], cwd=self.repo, capture_output=True, text=True, check=False
-            )
-
-        git("add", "-A")
-        if git("diff", "--cached", "--quiet").returncode == 0:
-            return None  # nothing to commit
+        if paths is None:
+            self._git("add", "-A")
+            if self._git("diff", "--cached", "--quiet").returncode == 0:
+                return None  # nothing to commit
+            commit = ["commit", "-m", message]
+        else:
+            if not paths:
+                return None
+            self._git("add", "-A", "--", *paths)
+            if self._git("diff", "--cached", "--quiet", "--", *paths).returncode == 0:
+                return None
+            commit = ["commit", "-m", message, "--", *paths]  # commits only these paths
         # Hooks stay on: a secret scanner in pre-commit must be able to block a checkpoint.
-        if git("commit", "-m", message).returncode != 0:
+        if self._git(*commit).returncode != 0:
             return None
-        sha = git("rev-parse", "HEAD").stdout.strip()
+        sha = self._git("rev-parse", "HEAD").stdout.strip()
         return sha or None
+
+    # -- per-turn checkpoints for interactive sessions --------------------------------------
+
+    @property
+    def baseline_path(self) -> Path:
+        return self.repo / STATE_DIR / BASELINE_FILE
+
+    def dirty_files(self) -> dict[str, str]:
+        """Uncommitted files (tracked or new, not ignored) -> fingerprint of their content."""
+        out = self._git("status", "--porcelain=v1", "-z", "--untracked-files=all")
+        if out.returncode != 0:
+            return {}
+        entries = out.stdout.split("\0")
+        paths: list[str] = []
+        i = 0
+        while i < len(entries):
+            entry = entries[i]
+            i += 1
+            if len(entry) < 4:
+                continue
+            status, path = entry[:2], entry[3:]
+            paths.append(path)
+            if "R" in status or "C" in status:  # rename/copy: next field is the old path
+                if i < len(entries) and entries[i]:
+                    paths.append(entries[i])
+                i += 1
+        state: dict[str, str] = {}
+        for path in paths:
+            if path == STATE_DIR or path.startswith(f"{STATE_DIR}/"):
+                continue  # the router's own state is never committed
+            full = self.repo / path
+            try:
+                state[path] = hashlib.sha256(full.read_bytes()).hexdigest()
+            except IsADirectoryError:
+                state[path] = "<dir>"
+            except OSError:
+                state[path] = DELETED
+        return state
+
+    def save_baseline(self, state: dict[str, str] | None = None) -> None:
+        """Remember what was already uncommitted, so checkpoints leave it alone."""
+        self.baseline_path.parent.mkdir(parents=True, exist_ok=True)
+        data = self.dirty_files() if state is None else state
+        self.baseline_path.write_text(json.dumps(data, sort_keys=True), encoding="utf-8")
+
+    def load_baseline(self) -> dict[str, str] | None:
+        try:
+            data = json.loads(self.baseline_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return None
+        return data if isinstance(data, dict) else None
+
+    def checkpoint_turn(self, message: str) -> str | None:
+        """Commit only files created or changed since the last baseline, then move it on.
+
+        Files that were already uncommitted when the session started, and that the agent
+        did not touch, are never committed. Without a baseline (a session opened by an
+        older version), the current state becomes the baseline and nothing is committed.
+        """
+        if not (self.repo / ".git").exists():
+            return None
+        baseline = self.load_baseline()
+        current = self.dirty_files()
+        if baseline is None:
+            self.save_baseline(current)
+            return None
+        changed = sorted(p for p, h in current.items() if baseline.get(p) != h)
+        # A file that was dirty at the baseline and is now clean again was reverted or
+        # committed by someone else: nothing to do for it.
+        sha = self.git_checkpoint(message, changed) if changed else None
+        after = self.dirty_files()
+        if changed and sha is None:
+            # The commit was refused (e.g. a pre-commit hook): keep those files "changed" so
+            # the next checkpoint tries again instead of silently adopting them.
+            for path in changed:
+                if after.get(path) == current.get(path):
+                    if path in baseline:
+                        after[path] = baseline[path]
+                    else:
+                        after.pop(path, None)
+        self.save_baseline(after)
+        return sha

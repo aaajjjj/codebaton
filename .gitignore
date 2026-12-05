@@ -26,3 +26,6 @@ router.yaml
 .DS_Store
 .idea/
 .vscode/
+
+# Private design brief (kept locally, never published)
+docs/design/

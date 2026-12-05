@@ -226,7 +226,7 @@ class Orchestrator:
                     done=f"{name} hit a rate limit mid-task; switching provider.",
                     next_step=f"Resume and finish the task: {task_text}",
                 )
-                self._checkpoint(f"agent-router: checkpoint, {name} rate-limited")
+                self._checkpoint(f"chore(agent-router): checkpoint, {name} rate-limited")
                 continue
 
             if result.status is RunStatus.ERROR:
@@ -236,7 +236,7 @@ class Orchestrator:
                     done=f"{name} failed: {result.detail[-200:] or 'non-zero exit'}",
                     next_step=f"Investigate the failure, then retry: {task_text}",
                 )
-                sha = self._checkpoint(f"agent-router: checkpoint, {name} failed")
+                sha = self._checkpoint(f"chore(agent-router): checkpoint, {name} failed")
                 return RunOutcome(
                     "error", f"{name} failed; see audit log.", name, tier, attempts, sha
                 )
@@ -263,16 +263,16 @@ class Orchestrator:
                 self.audit.record("gate_failed", provider=name, tier=tier, command=failed)
                 up = next_tier(tier)
                 if up is not None and not tier_retry_used:
-                    self._checkpoint(f"agent-router: checkpoint, gates failed on {tier}")
+                    self._checkpoint(f"chore(agent-router): checkpoint, gates failed on {tier}")
                     self.audit.record("tier_retry", from_tier=tier, to_tier=up)
                     tier, tier_retry_used = up, True
                     continue
-                sha = self._checkpoint(f"agent-router: {name} ({tier}), gates failed")
+                sha = self._checkpoint(f"chore(agent-router): {name} ({tier}), gates failed")
                 return RunOutcome(
                     "gates_failed", f"Gate failed: {failed}", name, tier, attempts, sha
                 )
 
-            sha = self._checkpoint(f"agent-router: {name} ({tier}): {task_text[:60]}")
+            sha = self._checkpoint(f"chore(agent-router): {name} ({tier}): {task_text[:60]}")
             return RunOutcome("ok", f"Done by {name} ({tier}).", name, tier, attempts, sha)
 
 

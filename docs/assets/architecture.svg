@@ -1,0 +1,176 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1290" height="990" viewBox="0 0 1290 990" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif">
+<title>agent-router component diagram (C4 level 3)</title>
+<defs>
+<marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#5f6368"/></marker>
+<marker id="ahs" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#9aa0a6"/></marker>
+<style>
+.t{font-size:16px;font-weight:700}
+.s{font-size:13px;fill:#3c4043}
+.f{font-size:11px;fill:#5f6368;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+.a{font-size:12px;fill:#3c4043;font-style:italic}
+.h{font-size:24px;font-weight:700;fill:#202124}
+.sub{font-size:14px;fill:#5f6368}
+.lbl{font-size:13px;font-weight:700;fill:#5f6368;letter-spacing:.5px}
+.badge{font-size:10px;font-weight:800;fill:#202124;letter-spacing:.6px}
+</style></defs>
+<rect width="1290" height="990" fill="#ffffff"/>
+<text x="40" y="44" class="h">agent-router: how it works</text>
+<text x="40" y="68" class="sub">Component diagram (C4 level 3). Solid boxes are built in v0.1; dashed boxes are the next milestones.</text>
+<rect x="300" y="96" width="660" height="870" rx="16" fill="#fafbff" stroke="#3367d6" stroke-width="1.5" stroke-dasharray="4 4"/>
+<text x="318" y="120" class="lbl">AGENT-ROUTER  ·  Python CLI on your machine</text>
+<rect x="1000" y="96" width="260" height="420" rx="16" fill="none" stroke="#5f6368" stroke-width="1.5" stroke-dasharray="4 4"/>
+<text x="1016" y="120" class="lbl">AGENT CLIs  ·  unchanged</text>
+<g><rect x="24" y="140" width="226" height="104" rx="12" fill="#fef7e0" stroke="#b06000" stroke-width="2"/>
+<text x="38" y="168" class="t" fill="#202124">🧑‍💻 You</text>
+<text x="38" y="190" class="s">type `agent-router`</text>
+<text x="38" y="208" class="s">in any git project</text>
+</g>
+<g><rect x="24" y="440" width="226" height="104" rx="12" fill="#f1f3f4" stroke="#5f6368" stroke-width="2"/>
+<text x="38" y="468" class="t" fill="#202124">📈 Usage data</text>
+<text x="38" y="490" class="s">Claude: rate limits in</text>
+<text x="38" y="508" class="s">its replies &amp; status line</text>
+<text x="38" y="532" class="f">~/.codex/sessions/*.jsonl</text>
+</g>
+<g><rect x="24" y="866" width="226" height="84" rx="12" fill="#ffffff" stroke="#9aa0a6" stroke-width="2" stroke-dasharray="7 5"/>
+<text x="38" y="894" class="t" fill="#5f6368">🤖 MCP clients</text>
+<text x="38" y="916" class="s">Claude, Codex, Cursor…</text>
+<text x="38" y="934" class="s">ask usage / handoff</text>
+<rect x="138" y="855" width="104" height="22" rx="11" fill="#fbbc04"/><text x="190" y="871" class="badge" text-anchor="middle">COMING SOON</text>
+</g>
+<g><rect x="322" y="140" width="180" height="104" rx="12" fill="#e8f0fe" stroke="#3367d6" stroke-width="2"/>
+<text x="336" y="168" class="t" fill="#202124">⌨️ CLI</text>
+<text x="336" y="190" class="s">start · use · status</text>
+<text x="336" y="208" class="s">install-model · init</text>
+<text x="336" y="232" class="f">cli.py</text>
+</g>
+<g><rect x="540" y="140" width="180" height="104" rx="12" fill="#e8f0fe" stroke="#3367d6" stroke-width="2"/>
+<text x="554" y="168" class="t" fill="#202124">⚙️ Config</text>
+<text x="554" y="190" class="s">thresholds, order,</text>
+<text x="554" y="208" class="s">model tiers (validated)</text>
+<text x="554" y="232" class="f">config.py · router.yaml</text>
+</g>
+<g><rect x="758" y="140" width="180" height="104" rx="12" fill="#e8f0fe" stroke="#3367d6" stroke-width="2"/>
+<text x="772" y="168" class="t" fill="#202124">🛡️ Policy</text>
+<text x="772" y="190" class="s">web / push / commands</text>
+<text x="772" y="208" class="s">→ native CLI flags</text>
+<text x="772" y="232" class="f">core/policy.py</text>
+</g>
+<g><rect x="322" y="290" width="180" height="104" rx="12" fill="#e8f0fe" stroke="#3367d6" stroke-width="2"/>
+<text x="336" y="318" class="t" fill="#202124">📊 Budget</text>
+<text x="336" y="340" class="s">% used vs threshold</text>
+<text x="336" y="358" class="s">per agent, per window</text>
+<text x="336" y="382" class="f">core/budget.py</text>
+</g>
+<g><rect x="540" y="290" width="398" height="104" rx="12" fill="#e6f4ea" stroke="#188038" stroke-width="2"/>
+<text x="554" y="318" class="t" fill="#202124">🧭 Agent launcher</text>
+<text x="554" y="340" class="s">menu → recommends the first agent under its</text>
+<text x="554" y="358" class="s">threshold → hands your terminal to its real CLI</text>
+<text x="554" y="382" class="f">launcher.py</text>
+</g>
+<g><rect x="322" y="440" width="180" height="104" rx="12" fill="#e8f0fe" stroke="#3367d6" stroke-width="2"/>
+<text x="336" y="468" class="t" fill="#202124">📡 Usage readers</text>
+<text x="336" y="490" class="s">reported %, Codex logs,</text>
+<text x="336" y="508" class="s">manual fallback</text>
+<text x="336" y="532" class="f">plugins/usage/</text>
+</g>
+<g><rect x="540" y="440" width="180" height="104" rx="12" fill="#e8f0fe" stroke="#3367d6" stroke-width="2"/>
+<text x="554" y="468" class="t" fill="#202124">🧠 Local models</text>
+<text x="554" y="490" class="s">memory check, picker,</text>
+<text x="554" y="508" class="s">Ollama on demand</text>
+<text x="554" y="532" class="f">local_models.py</text>
+</g>
+<g><rect x="758" y="440" width="180" height="104" rx="12" fill="#f3e8fd" stroke="#8430ce" stroke-width="2"/>
+<text x="772" y="468" class="t" fill="#202124">🪝 Session hooks</text>
+<text x="772" y="490" class="s">status line, Stop hook,</text>
+<text x="772" y="508" class="s">Codex notify</text>
+<text x="772" y="532" class="f">hooks.py</text>
+</g>
+<g><rect x="540" y="590" width="180" height="104" rx="12" fill="#e8f0fe" stroke="#3367d6" stroke-width="2"/>
+<text x="554" y="618" class="t" fill="#202124">🧾 Audit log</text>
+<text x="554" y="640" class="s">every routing decision</text>
+<text x="554" y="658" class="s">and checkpoint</text>
+<text x="554" y="682" class="f">core/audit.py</text>
+</g>
+<g><rect x="758" y="590" width="180" height="104" rx="12" fill="#e8f0fe" stroke="#3367d6" stroke-width="2"/>
+<text x="772" y="618" class="t" fill="#202124">📝 Handoff store</text>
+<text x="772" y="640" class="s">notes for the next agent</text>
+<text x="772" y="658" class="s">+ git checkpoints</text>
+<text x="772" y="682" class="f">core/handoff.py</text>
+</g>
+<text x="318" y="742" class="lbl">NEXT MILESTONES</text>
+<g><rect x="322" y="760" width="298" height="88" rx="12" fill="#ffffff" stroke="#9aa0a6" stroke-width="2" stroke-dasharray="7 5"/>
+<text x="336" y="788" class="t" fill="#5f6368">✅ Quality gates  (M2)</text>
+<text x="336" y="810" class="s">tests · lint · LLM judge per task;</text>
+<text x="336" y="828" class="s">low score → stronger model</text>
+<rect x="508" y="749" width="104" height="22" rx="11" fill="#fbbc04"/><text x="560" y="765" class="badge" text-anchor="middle">COMING SOON</text>
+</g>
+<g><rect x="640" y="760" width="298" height="88" rx="12" fill="#ffffff" stroke="#9aa0a6" stroke-width="2" stroke-dasharray="7 5"/>
+<text x="654" y="788" class="t" fill="#5f6368">🎨 Style contract  (M2)</text>
+<text x="654" y="810" class="s">one coding style every agent</text>
+<text x="654" y="828" class="s">follows, checked automatically</text>
+<rect x="826" y="749" width="104" height="22" rx="11" fill="#fbbc04"/><text x="878" y="765" class="badge" text-anchor="middle">COMING SOON</text>
+</g>
+<g><rect x="322" y="866" width="298" height="84" rx="12" fill="#ffffff" stroke="#9aa0a6" stroke-width="2" stroke-dasharray="7 5"/>
+<text x="336" y="894" class="t" fill="#5f6368">🔌 MCP server  (M3)</text>
+<text x="336" y="916" class="s">usage, handoff &amp; checkpoint</text>
+<text x="336" y="934" class="s">tools for any agent</text>
+<rect x="508" y="855" width="104" height="22" rx="11" fill="#fbbc04"/><text x="560" y="871" class="badge" text-anchor="middle">COMING SOON</text>
+</g>
+<g><rect x="640" y="866" width="298" height="84" rx="12" fill="#ffffff" stroke="#9aa0a6" stroke-width="2" stroke-dasharray="7 5"/>
+<text x="654" y="894" class="t" fill="#5f6368">⚡ Light local harness</text>
+<text x="654" y="916" class="s">small prompt so local models</text>
+<text x="654" y="934" class="s">edit code in seconds</text>
+<rect x="826" y="855" width="104" height="22" rx="11" fill="#fbbc04"/><text x="878" y="871" class="badge" text-anchor="middle">COMING SOON</text>
+</g>
+<g><rect x="1020" y="140" width="220" height="96" rx="12" fill="#f1f3f4" stroke="#5f6368" stroke-width="2"/>
+<text x="1034" y="168" class="t" fill="#202124">🟠 Claude Code</text>
+<text x="1034" y="190" class="s">claude --settings (hooks)</text>
+<text x="1034" y="208" class="s">Opus · Sonnet · Haiku</text>
+</g>
+<g><rect x="1020" y="266" width="220" height="96" rx="12" fill="#f1f3f4" stroke="#5f6368" stroke-width="2"/>
+<text x="1034" y="294" class="t" fill="#202124">🟢 Codex</text>
+<text x="1034" y="316" class="s">codex -c notify=…</text>
+<text x="1034" y="334" class="s">astra · sol · luna</text>
+</g>
+<g><rect x="1020" y="392" width="220" height="96" rx="12" fill="#f1f3f4" stroke="#5f6368" stroke-width="2"/>
+<text x="1034" y="420" class="t" fill="#202124">🦙 Ollama</text>
+<text x="1034" y="442" class="s">local model, free</text>
+<text x="1034" y="460" class="s">via Codex or plain chat</text>
+</g>
+<g><rect x="1020" y="590" width="220" height="104" rx="12" fill="#f1f3f4" stroke="#5f6368" stroke-width="2"/>
+<text x="1034" y="618" class="t" fill="#202124">📁 Your repo</text>
+<text x="1034" y="640" class="s">code + shared notes</text>
+<text x="1034" y="658" class="s">+ checkpoint commits</text>
+<text x="1034" y="682" class="f">git</text>
+</g>
+<path d="M250,192 L322,192" fill="none" stroke="#5f6368" stroke-width="2" marker-end="url(#ah)"/>
+<text x="276" y="184" class="a" text-anchor="middle">runs</text>
+<path d="M412.0,244 L412.0,290" fill="none" stroke="#5f6368" stroke-width="2" marker-end="url(#ah)"/>
+<text x="420.0" y="272" class="a" text-anchor="start">1 · usage?</text>
+<path d="M502,192 L540,192" fill="none" stroke="#5f6368" stroke-width="2" marker-end="url(#ah)"/>
+<path d="M502,342 L540,342" fill="none" stroke="#5f6368" stroke-width="2" marker-end="url(#ah)"/>
+<text x="521" y="334" class="a" text-anchor="middle">2</text>
+<path d="M630.0,244 L630.0,290" fill="none" stroke="#5f6368" stroke-width="2" marker-end="url(#ah)"/>
+<path d="M848.0,244 L848.0,290" fill="none" stroke="#5f6368" stroke-width="2" marker-end="url(#ah)"/>
+<text x="856.0" y="272" class="a" text-anchor="start">flags</text>
+<path d="M412.0,440 L412.0,394" fill="none" stroke="#5f6368" stroke-width="2" marker-end="url(#ah)"/>
+<path d="M250,492 L322,492" fill="none" stroke="#5f6368" stroke-width="2" marker-end="url(#ah)"/>
+<text x="276" y="484" class="a" text-anchor="middle">reads</text>
+<path d="M630.0,440 L630.0,394" fill="none" stroke="#5f6368" stroke-width="2" marker-end="url(#ah)"/>
+<text x="638.0" y="428" class="a" text-anchor="start">server ready</text>
+<path d="M938,342 L1020,342" fill="none" stroke="#5f6368" stroke-width="2" marker-end="url(#ah)"/>
+<text x="980" y="334" class="a" text-anchor="middle">3 · opens</text>
+<path d="M1020,492 L938,492" fill="none" stroke="#5f6368" stroke-width="2" marker-end="url(#ah)"/>
+<text x="982" y="480" class="a" text-anchor="middle">4 · after</text>
+<text x="980" y="516" class="a" text-anchor="middle">each reply</text>
+<path d="M848.0,544 L848.0,590" fill="none" stroke="#5f6368" stroke-width="2" marker-end="url(#ah)"/>
+<text x="856.0" y="578" class="a" text-anchor="start">checkpoint</text>
+<path d="M758,642 L720,642" fill="none" stroke="#5f6368" stroke-width="2" marker-end="url(#ah)"/>
+<path d="M938,642 L1020,642" fill="none" stroke="#5f6368" stroke-width="2" marker-end="url(#ah)"/>
+<text x="990" y="634" class="a" text-anchor="middle">commit</text>
+<path d="M1180,488 L1180,590" fill="none" stroke="#5f6368" stroke-width="2" marker-end="url(#ah)"/>
+<text x="1188" y="560" class="a" text-anchor="start">edit code</text>
+<path d="M472,760 L472,722 L848.0,722 L848.0,694" fill="none" stroke="#9aa0a6" stroke-width="2" stroke-dasharray="6 5" marker-end="url(#ahs)"/>
+<path d="M250,908 L322,908" fill="none" stroke="#9aa0a6" stroke-width="2" stroke-dasharray="6 5" marker-end="url(#ahs)"/>
+<path d="M938,940 L1272,940 L1272,440 L1240,440" fill="none" stroke="#9aa0a6" stroke-width="2" stroke-dasharray="6 5" marker-end="url(#ahs)"/>
+</svg>

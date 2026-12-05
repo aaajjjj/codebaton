@@ -1,0 +1,54 @@
+# Releases are automatic (docs/releasing.md):
+# 1. Commits on main use Conventional Commits (feat:, fix:, feat!:, chore:, docs: ...).
+# 2. release-please keeps one open "Release PR" that bumps the version in pyproject.toml
+#    and uv.lock and writes CHANGELOG.md from those commit messages.
+# 3. Merging that PR tags the release, creates the GitHub Release and publishes to PyPI
+#    with Trusted Publishing (OIDC): no PyPI password or token is stored anywhere.
+# Publishing runs in this workflow, not on a `release` event, because events created
+# with GITHUB_TOKEN do not start other workflows.
+name: Release
+
+on:
+  push:
+    branches: [main]
+
+permissions: {}
+
+jobs:
+  release-please:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    outputs:
+      release_created: ${{ steps.release.outputs.release_created }}
+      tag_name: ${{ steps.release.outputs.tag_name }}
+    steps:
+      - uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7  # v5.0.0
+        id: release
+        with:
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+
+  publish:
+    needs: release-please
+    if: needs.release-please.outputs.release_created == 'true'
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/p/agent-router
+    permissions:
+      contents: read
+      id-token: write  # Trusted Publishing to PyPI
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: ${{ needs.release-please.outputs.tag_name }}
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e  # v10.4.1
+      - run: uv sync --locked
+      - run: uv run pytest -q
+      - run: uv build
+      - name: Smoke-test the built wheel in a clean environment
+        run: uvx --isolated --from dist/*.whl agent-router --version
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086  # v1.14.3

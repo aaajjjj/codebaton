@@ -151,7 +151,7 @@ def claude_stop(repo: Path, raw: str, cache: UsageCache | None = None) -> dict[s
         data = {}
     audit = AuditLog(repo / ".agent_router" / "audit.jsonl")
     if state.git_checkpoint:
-        sha = HandoffStore(repo).git_checkpoint(f"agent-router: checkpoint ({state.agent})")
+        sha = HandoffStore(repo).checkpoint_turn(f"chore(agent-router): checkpoint ({state.agent})")
         if sha:
             audit.record("checkpoint", provider=state.agent, commit=sha)
     reading = CachedUsageReader(state.agent, cache or UsageCache()).used(5)
@@ -218,7 +218,7 @@ def codex_notify(
         return
     audit = AuditLog(repo / ".agent_router" / "audit.jsonl")
     if state.git_checkpoint:
-        sha = HandoffStore(repo).git_checkpoint(f"agent-router: checkpoint ({state.agent})")
+        sha = HandoffStore(repo).checkpoint_turn(f"chore(agent-router): checkpoint ({state.agent})")
         if sha:
             audit.record("checkpoint", provider=state.agent, commit=sha)
     if state.agent == "ollama":
