@@ -21,6 +21,10 @@ work going when an agent nears its threshold. Personal use first; open source / 
 - Owner, optional: `/install-github-app` (subscription token, skip its workflow files) to
   switch on Claude PR reviews; launch posts from ~/Projects/codebaton-launch-kit.md.
 - Then: milestone 2 (quality gates, style contract), Gemini CLI provider, menu-bar widget.
+- Idea: on hand-over, optionally run Kaseban/baton (`baton convert`, if installed) so the next
+  agent also gets the full transcript. baton (29★, Rust) converts sessions between 9 agents
+  but has no usage monitoring or auto-switching; it is complementary. Positioning: "know
+  before you hit the limit, switch automatically"; avoid its "pass the baton" wording.
 
 ## Open questions
 - (none)
