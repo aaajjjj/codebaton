@@ -3,14 +3,18 @@
   <desc id="desc">Watch agent usage, save your progress, and continue with the next agent. Claude Code, Codex, and optional local Ollama, using your own subscriptions.</desc>
   <defs>
     <linearGradient id="bg" x2="1" y2="1"><stop stop-color="#101b30"/><stop offset="1" stop-color="#090f1b"/></linearGradient>
-    <linearGradient id="baton"><stop stop-color="#a78bfa"/><stop offset="1" stop-color="#5eead4"/></linearGradient>
     <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse"><path d="M32 0H0V32" fill="none" stroke="#26344a" stroke-opacity=".3"/></pattern>
   </defs>
   <rect width="1200" height="440" rx="20" fill="url(#bg)"/>
   <rect width="1200" height="440" rx="20" fill="url(#grid)"/>
   <g font-family="-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif">
-    <rect x="48" y="45" width="40" height="12" rx="6" transform="rotate(-35 68 51)" fill="url(#baton)"/>
-    <text x="104" y="62" fill="#e6edf3" font-size="27" font-weight="700">codebaton</text>
+    <g transform="translate(46 25) scale(.875)" fill="none" stroke-width="6" stroke-linecap="square" stroke-linejoin="miter">
+      <path d="M26 10H18L7 21V43L18 54H26" stroke="#a78bfa"/>
+      <path d="M38 10H46L57 21V43L46 54H38" stroke="#5eead4"/>
+      <path d="M21 43L28 36M36 28L43 21" stroke="#f1f5f9"/>
+      <path d="M32 26L38 32L32 38L26 32Z" stroke="#f1f5f9" stroke-width="3"/>
+    </g>
+    <text x="120" y="62" fill="#e6edf3" font-size="27" font-weight="700">codebaton</text>
     <text x="48" y="141" fill="#f1f5f9" font-size="54" font-weight="750" letter-spacing="-2">Keep your momentum.</text>
     <text x="50" y="180" fill="#a8b8cf" font-size="23">When one agent reaches its limit, your work keeps going.</text>
     <g transform="translate(48 222)">

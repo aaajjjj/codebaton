@@ -362,3 +362,10 @@ keeping the stricter value (stricter profile, union of denials, intersection of 
 agents, lower cap). Before this, setting the variable replaced the machine file, so any user
 could opt out. The README states plainly that the policy governs sessions started through
 codebaton and is not a security boundary.
+
+**D-050 Codebaton symbol.** Replace the generic tilted capsule with custom vector geometry:
+two angular code brackets represent the agents, a diagonal baton connects them, and an
+open diamond marks the saved checkpoint. Keep the mark as an editable, transparent SVG
+in `docs/assets/codebaton-symbol.svg`, with matching geometry embedded in the README hero
+so the hero renders as a self-contained image. Use shape as well as colour to communicate
+the handoff.

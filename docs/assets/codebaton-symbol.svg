@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 64 64" role="img" aria-labelledby="title desc">
+  <title id="title">codebaton symbol</title>
+  <desc id="desc">Two angular code brackets linked by a diagonal baton. An open diamond at the handoff represents a saved checkpoint between agents.</desc>
+  <g fill="none" stroke-width="6" stroke-linecap="square" stroke-linejoin="miter">
+    <path d="M26 10H18L7 21V43L18 54H26" stroke="#a78bfa"/>
+    <path d="M38 10H46L57 21V43L46 54H38" stroke="#5eead4"/>
+    <path d="M21 43L28 36M36 28L43 21" stroke="#f1f5f9"/>
+    <path d="M32 26L38 32L32 38L26 32Z" stroke="#f1f5f9" stroke-width="3"/>
+  </g>
+</svg>
