@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="440" viewBox="0 0 1200 440" role="img" aria-labelledby="title desc">
+  <title id="title">codebaton — Keep your momentum.</title>
+  <desc id="desc">Watch agent usage, save your progress, and continue with the next agent. Claude Code, Codex, and optional local Ollama, using your own subscriptions.</desc>
+  <defs>
+    <linearGradient id="bg" x2="1" y2="1"><stop stop-color="#101b30"/><stop offset="1" stop-color="#090f1b"/></linearGradient>
+    <linearGradient id="baton"><stop stop-color="#a78bfa"/><stop offset="1" stop-color="#5eead4"/></linearGradient>
+    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse"><path d="M32 0H0V32" fill="none" stroke="#26344a" stroke-opacity=".3"/></pattern>
+  </defs>
+  <rect width="1200" height="440" rx="20" fill="url(#bg)"/>
+  <rect width="1200" height="440" rx="20" fill="url(#grid)"/>
+  <g font-family="-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif">
+    <rect x="48" y="45" width="40" height="12" rx="6" transform="rotate(-35 68 51)" fill="url(#baton)"/>
+    <text x="104" y="62" fill="#e6edf3" font-size="27" font-weight="700">codebaton</text>
+    <text x="48" y="141" fill="#f1f5f9" font-size="54" font-weight="750" letter-spacing="-2">Keep your momentum.</text>
+    <text x="50" y="180" fill="#a8b8cf" font-size="23">When one agent reaches its limit, your work keeps going.</text>
+    <g transform="translate(48 222)">
+      <rect width="336" height="132" rx="14" fill="#172039" stroke="#635382"/>
+      <text x="22" y="32" fill="#c4b5fd" font-size="13" font-weight="700" letter-spacing="2">01 / WATCH</text>
+      <text x="22" y="67" fill="#f1f5f9" font-size="24" font-weight="600">See the limit coming</text>
+      <text x="22" y="103" fill="#a8b8cf" font-size="17">Live usage. Your threshold.</text>
+    </g>
+    <path d="M392 288h28m-8-7 8 7-8 7" stroke="#8c9bb0" stroke-width="2" fill="none"/>
+    <g transform="translate(432 222)">
+      <rect width="336" height="132" rx="14" fill="#132537" stroke="#365e73"/>
+      <text x="22" y="32" fill="#93c5fd" font-size="13" font-weight="700" letter-spacing="2">02 / SAVE</text>
+      <text x="22" y="67" fill="#f1f5f9" font-size="24" font-weight="600">Keep the context</text>
+      <text x="22" y="103" fill="#a8b8cf" font-size="17">Shared notes. Git checkpoints.</text>
+    </g>
+    <path d="M776 288h28m-8-7 8 7-8 7" stroke="#8c9bb0" stroke-width="2" fill="none"/>
+    <g transform="translate(816 222)">
+      <rect width="336" height="132" rx="14" fill="#102a2c" stroke="#32736a"/>
+      <text x="22" y="32" fill="#5eead4" font-size="13" font-weight="700" letter-spacing="2">03 / CONTINUE</text>
+      <text x="22" y="67" fill="#f1f5f9" font-size="24" font-weight="600">Pick up with the next</text>
+      <text x="22" y="103" fill="#a8b8cf" font-size="17">Same project. Same goal.</text>
+    </g>
+    <text x="48" y="400" fill="#a8b8cf" font-size="16">Claude Code · Codex · Ollama</text>
+    <text x="1152" y="400" text-anchor="end" fill="#5eead4" font-size="16">Your subscriptions. Official CLIs. No proxy.</text>
+  </g>
+</svg>

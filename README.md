@@ -1,5 +1,7 @@
 # codebaton
 
+![codebaton — Keep your momentum. Watch usage, save context, and continue with the next agent.](https://raw.githubusercontent.com/aaajjjj/codebaton/main/docs/assets/hero.svg)
+
 **See your Claude Code and Codex limits live, and never lose your thread when one runs out.
 No proxy, no API keys: your own subscriptions, the official CLIs.**
 
@@ -8,8 +10,18 @@ No proxy, no API keys: your own subscriptions, the official CLIs.**
 [![Python](https://img.shields.io/pypi/pyversions/codebaton)](https://pypi.org/project/codebaton/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](https://github.com/aaajjjj/codebaton/blob/main/LICENSE)
 
-![codebaton demo: status, watch, the agent menu, the in-session status line turning red at
-the threshold, an automatic hand-over from Claude Code to Codex, and the usage report](https://raw.githubusercontent.com/aaajjjj/codebaton/main/docs/assets/demo.svg)
+**[Quick start](#quick-start) · [How it works](#how-it-works) · [Commands](#everyday-commands) · [Roadmap](#roadmap)**
+
+## See it in action
+
+<a href="https://raw.githubusercontent.com/aaajjjj/codebaton/main/docs/assets/demo.svg">
+  <img src="https://raw.githubusercontent.com/aaajjjj/codebaton/main/docs/assets/demo.svg" width="100%" alt="Animated codebaton terminal demo: usage, agent selection, threshold warnings, hand-over to Codex, and reporting">
+</a>
+
+*Usage → agent selection → threshold warning → hand-over → report.
+[Open the full-size demo](https://raw.githubusercontent.com/aaajjjj/codebaton/main/docs/assets/demo.svg).*
+
+## Keep coding across limits
 
 You're deep in a task with Claude Code and it says you've used most of your 5-hour limit.
 codebaton sees that coming. It shows each agent's usage against a threshold you choose,

@@ -13,13 +13,15 @@ hand-over messages are the exact strings cli.py prints; the checkpoint id is ill
 
 import re
 import sys
+import textwrap
 from pathlib import Path
 from xml.sax.saxutils import escape
 
 TYPE_SPEED = 0.07  # seconds per typed character
 LINE_GAP = 0.09  # seconds between output lines
-FONT, LH, PAD_X, TOP = 16, 24, 24, 66
-CHAR_W = 9.6  # room per character: fits the widest common monospace fonts
+FONT, LH, PAD_X, TOP = 18, 28, 24, 72
+CHAR_W = 10.8  # room per character: fits the widest common monospace fonts
+COLS = 80  # keep text readable when GitHub scales the terminal to the README width
 WHITE, BLUE, DIM = "#e6edf3", "#79c0ff", "#8b949e"
 GREEN, YELLOW, RED = "#7ee787", "#e3b341", "#ff7b72"
 
@@ -129,8 +131,16 @@ def build(d: Path) -> str:
                         )
                         t += 0.3
                         continue
-                    items.append((t, None, row, line, colour, kind == "slow"))
-                    row += 1
+                    wrapped = textwrap.wrap(
+                        line,
+                        width=COLS,
+                        subsequent_indent="    ",
+                        replace_whitespace=False,
+                        break_on_hyphens=False,
+                    ) or [""]
+                    for part in wrapped:
+                        items.append((t, None, row, part, colour, kind == "slow"))
+                        row += 1
                     t += 1.4 if kind == "slow" else LINE_GAP
             elif kind == "hold":
                 t += step[1]
@@ -140,8 +150,8 @@ def build(d: Path) -> str:
         max_rows = max(max_rows, row)
         t += 0.4
     total = t
-    height = TOP + max_rows * LH + 20
-    width = round(2 * PAD_X + CHAR_W * max(len(i[3]) for i in items))
+    height = max(520, TOP + max_rows * LH + 28)
+    width = round(2 * PAD_X + CHAR_W * COLS)
 
     css, body = [], []
     for n, (start, end, row, text, colour, bold) in enumerate(items):
