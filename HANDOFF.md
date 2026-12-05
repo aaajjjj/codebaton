@@ -7,9 +7,9 @@ work going when an agent nears its threshold. Personal use first; open source / 
 ## Done
 - Octopus redesign (2026-12-05): custom eight-arm vector mascot, holding Codex and
   Claude Code terminal badges with six arms free; enlarged README hero and standalone
-  `docs/assets/codebaton-symbol.svg`. Owner requests local review: do not commit or push.
+  `docs/assets/codebaton-symbol.svg`. Owner approved committing and pushing the reviewed visuals to main.
 - Local preview fix (2026-12-05): README image and demo links use relative asset paths
-  so unpushed visuals can render locally. User explicitly requested no push.
+  so unpushed visuals can render locally. Local previews work before publishing.
 - README visual refresh (2026-12-05): original SVG hero, quick navigation, and a taller
   full-width terminal demo with larger text and an explicit full-size link.
 - Native sessions with session-only hooks (status line, turn-only checkpoints, handoff

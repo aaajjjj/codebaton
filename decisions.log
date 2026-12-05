@@ -2,3 +2,4 @@
 2026-12-05: Use relative README asset links so local previews show local visuals without a GitHub push.
 2026-12-05: Replace the generic capsule symbol with custom SVG code brackets joined by a baton and checkpoint diamond; keep the redesign local per owner instruction.
 2026-12-05: Replace bracket symbol with an eight-arm octopus holding Codex and Claude Code terminal badges; leave six arms free and keep changes uncommitted and unpushed for local review.
+2026-12-05: Owner approved pushing the reviewed octopus and README visuals to main; verified changes cover presentation, demo rendering and project notes only, with no runtime changes.
