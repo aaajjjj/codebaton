@@ -74,6 +74,7 @@ and switches agent when one reaches its usage threshold.
 
 Everyday use (run inside your project folder):
 
+\b
   codebaton              show usage, then open the recommended agent
   codebaton use claude   open Claude Code directly (also: codex, ollama)
   codebaton status       usage of each agent vs its threshold
