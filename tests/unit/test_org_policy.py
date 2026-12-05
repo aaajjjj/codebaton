@@ -85,3 +85,23 @@ def test_policy_file_rejects_unknown_keys(tmp_path: Path, monkeypatch: pytest.Mo
     monkeypatch.setenv("CODEBATON_POLICY", str(policy))
     with pytest.raises(ConfigError):
         load_org_policy()
+
+
+def test_env_policy_cannot_escape_machine_policy(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import codebaton.config as cfg
+
+    machine = tmp_path / "machine.yaml"
+    machine.write_text("deny: [push]\nmax_cap_percent: 40\nallowed_agents: [claude_code]\n")
+    mine = tmp_path / "mine.yaml"
+    mine.write_text("max_cap_percent: 90\nminimum_profile: strict\n")
+    monkeypatch.setattr(cfg, "ORG_POLICY_PATH", machine)
+    monkeypatch.setenv("CODEBATON_POLICY", str(mine))
+    found = load_org_policy()
+    assert found is not None
+    policy, label = found
+    assert policy.deny == ["push"] and policy.max_cap_percent == 40  # machine rules kept
+    assert policy.allowed_agents == ["claude_code"]
+    assert policy.minimum_profile == "strict"  # the extra file can still tighten
+    assert str(machine) in label and str(mine) in label

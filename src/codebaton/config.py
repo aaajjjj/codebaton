@@ -258,23 +258,55 @@ class OrgPolicy(_Strict):
     max_cap_percent: float | None = Field(default=None, gt=0, le=100)
 
 
-def org_policy_path() -> Path | None:
+def org_policy_paths() -> list[Path]:
+    """Policy files that apply, machine-wide first.
+
+    The file under /etc always applies when it exists, so a user cannot escape it by setting
+    CODEBATON_POLICY. That variable can only add a second policy, and the two are combined
+    by keeping the stricter value of each rule.
+    """
+    paths = [ORG_POLICY_PATH] if ORG_POLICY_PATH.exists() else []
     env = os.environ.get(ORG_POLICY_ENV)
-    if env:
-        return Path(env)  # set explicitly: it must exist (a missing file is an error)
-    return ORG_POLICY_PATH if ORG_POLICY_PATH.exists() else None
+    if env and Path(env) != ORG_POLICY_PATH:
+        paths.append(Path(env))  # set explicitly: it must exist (a missing file is an error)
+    return paths
 
 
-def load_org_policy() -> tuple[OrgPolicy, Path] | None:
-    path = org_policy_path()
-    if path is None:
-        return None
+def _read_policy(path: Path) -> OrgPolicy:
     try:
-        return OrgPolicy.model_validate(_load_yaml(path)), path
+        return OrgPolicy.model_validate(_load_yaml(path))
     except ValueError as exc:
         if isinstance(exc, ConfigError):
             raise
         raise ConfigError(f"{path}: {exc}") from exc
+
+
+def merge_org_policies(a: OrgPolicy, b: OrgPolicy) -> OrgPolicy:
+    """Combine two policies, keeping the stricter value of every rule."""
+    profiles = [p for p in (a.minimum_profile, b.minimum_profile) if p]
+    caps = [c for c in (a.max_cap_percent, b.max_cap_percent) if c is not None]
+    if a.allowed_agents is None or b.allowed_agents is None:
+        agents = a.allowed_agents if b.allowed_agents is None else b.allowed_agents
+    else:
+        agents = [x for x in a.allowed_agents if x in b.allowed_agents]
+    return OrgPolicy(
+        minimum_profile=max(profiles, key=PROFILE_STRICTNESS.__getitem__) if profiles else None,
+        deny=list(dict.fromkeys([*a.deny, *b.deny])),
+        allowed_agents=agents,
+        require_checkpoints=a.require_checkpoints or b.require_checkpoints,
+        max_cap_percent=min(caps) if caps else None,
+    )
+
+
+def load_org_policy() -> tuple[OrgPolicy, str] | None:
+    """The combined policy and a label naming its files, or None when no policy applies."""
+    paths = org_policy_paths()
+    if not paths:
+        return None
+    policy = _read_policy(paths[0])
+    for path in paths[1:]:
+        policy = merge_org_policies(policy, _read_policy(path))
+    return policy, " + ".join(str(p) for p in paths)
 
 
 def apply_org_policy(config: RouterConfig, policy: OrgPolicy) -> tuple[RouterConfig, list[str]]:

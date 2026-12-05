@@ -346,7 +346,7 @@ threshold marked, reset countdowns, data age), from the same local sources as ro
 costs no tokens. `--json` serves scripts and menu-bar widgets. Works in any folder.
 
 **D-047 Organisation policy.** The design's "org" profile became a machine-wide YAML file
-(`$CODEBATON_POLICY`, else `/etc/codebaton/policy.yaml`) that only ever tightens a
+(`/etc/codebaton/policy.yaml`, plus `$CODEBATON_POLICY`; see D-049) that only ever tightens a
 project's settings: minimum profile, denied switches, allowed agents, required checkpoints
 and a maximum threshold. Every change it makes is printed. Unknown keys are rejected.
 
@@ -355,3 +355,10 @@ and a maximum threshold. Every change it makes is printed. Unknown keys are reje
 anthropics/claude-code-action (pinned), using the maintainer's subscription token; fork PRs
 are skipped by the action's default, only owner/members/collaborators can trigger
 `@claude`, Claude gets read and comment tools only, and jobs skip until the secret exists.
+
+**D-049 The machine policy can't be escaped.** `/etc/codebaton/policy.yaml` now always
+applies when it exists. `$CODEBATON_POLICY` only adds a second policy, merged rule by rule
+keeping the stricter value (stricter profile, union of denials, intersection of allowed
+agents, lower cap). Before this, setting the variable replaced the machine file, so any user
+could opt out. The README states plainly that the policy governs sessions started through
+codebaton and is not a security boundary.
