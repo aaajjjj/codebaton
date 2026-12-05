@@ -1,10 +1,51 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 64 64" role="img" aria-labelledby="title desc">
-  <title id="title">codebaton symbol</title>
-  <desc id="desc">Two angular code brackets linked by a diagonal baton. An open diamond at the handoff represents a saved checkpoint between agents.</desc>
-  <g fill="none" stroke-width="6" stroke-linecap="square" stroke-linejoin="miter">
-    <path d="M26 10H18L7 21V43L18 54H26" stroke="#a78bfa"/>
-    <path d="M38 10H46L57 21V43L46 54H38" stroke="#5eead4"/>
-    <path d="M21 43L28 36M36 28L43 21" stroke="#f1f5f9"/>
-    <path d="M32 26L38 32L32 38L26 32Z" stroke="#f1f5f9" stroke-width="3"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="400" viewBox="0 0 640 400" role="img" aria-labelledby="title desc">
+  <title id="title">codebaton octopus</title>
+  <desc id="desc">A mint octopus with eight curling arms and a checkpoint diamond on its forehead. Two arms hold Codex and Claude Code terminal badges. The other six arms remain free for future agents.</desc>
+  <g stroke-linecap="round" stroke-linejoin="round">
+    <!-- Eight arms: two hold terminals; six remain free. -->
+    <g fill="none" stroke="#59dbc2" stroke-width="19">
+      <path d="M271 190C222 212 198 157 153 157H121"/>
+      <path d="M369 190C418 212 442 157 487 157H519"/>
+      <path d="M272 211C233 222 224 269 183 269C154 269 151 242 168 234"/>
+      <path d="M368 211C407 222 416 269 457 269C486 269 489 242 472 234"/>
+      <path d="M288 224C272 253 281 304 250 315C229 323 215 305 224 291"/>
+      <path d="M352 224C368 253 359 304 390 315C411 323 425 305 416 291"/>
+      <path d="M307 231C305 259 322 316 298 347C286 363 268 353 273 340"/>
+      <path d="M333 231C335 259 318 316 342 347C354 363 372 353 367 340"/>
+    </g>
+    <g fill="none" stroke="#b5f6e7" stroke-width="4">
+      <path d="M271 190C222 212 198 157 153 157H121"/>
+      <path d="M369 190C418 212 442 157 487 157H519"/>
+    </g>
+    <!-- Asymmetric mantle and checkpoint diamond distinguish the mascot. -->
+    <path d="M259 202C249 179 254 150 257 125C260 77 281 45 320 45C364 45 389 81 385 130C383 154 392 182 381 203C365 238 276 238 259 202Z" fill="#59dbc2"/>
+    <path d="M275 120C277 87 293 66 314 65" fill="none" stroke="#a8f3e1" stroke-width="7"/>
+    <path d="M320 85L332 99L320 113L308 99Z" fill="#152437"/>
+    <path d="M316 99L319 102L325 95" fill="none" stroke="#bda6ff" stroke-width="3"/>
+    <rect x="282" y="146" width="15" height="25" rx="7.5" fill="#152437"/>
+    <rect x="343" y="146" width="15" height="25" rx="7.5" fill="#152437"/>
+    <path d="M309 183Q320 193 331 183" fill="none" stroke="#152437" stroke-width="4"/>
+    <g fill="#b5f6e7">
+      <circle cx="184" cy="266" r="3"/><circle cx="200" cy="261" r="3"/>
+      <circle cx="456" cy="266" r="3"/><circle cx="440" cy="261" r="3"/>
+      <circle cx="247" cy="312" r="3"/><circle cx="260" cy="302" r="3"/>
+      <circle cx="393" cy="312" r="3"/><circle cx="380" cy="302" r="3"/>
+    </g>
+    <!-- Terminal badges are drawn here, with explicit agent labels. -->
+    <g>
+      <rect x="32" y="88" width="142" height="103" rx="16" fill="#111d2d" stroke="#bda6ff" stroke-width="2"/>
+      <path d="M33 112H173" stroke="#35435a"/>
+      <circle cx="47" cy="101" r="3" fill="#bda6ff"/><circle cx="58" cy="101" r="3" fill="#62718a"/>
+      <path d="M68 131L82 143L68 155M94 157H117" fill="none" stroke="#f1f5f9" stroke-width="5"/>
+      <text x="103" y="220" text-anchor="middle" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif" font-size="18" font-weight="600" fill="#c4b5fd">Codex</text>
+    </g>
+    <g>
+      <rect x="466" y="88" width="142" height="103" rx="16" fill="#111d2d" stroke="#e9a180" stroke-width="2"/>
+      <path d="M467 112H607" stroke="#35435a"/>
+      <circle cx="481" cy="101" r="3" fill="#e9a180"/><circle cx="492" cy="101" r="3" fill="#62718a"/>
+      <path d="M516 129H558V137H565V157H558V170H550V158H524V170H516V157H509V137H516Z" fill="#e9a180"/>
+      <path d="M525 139V146M549 139V146" stroke="#111d2d" stroke-width="5" stroke-linecap="butt"/>
+      <text x="537" y="220" text-anchor="middle" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif" font-size="18" font-weight="600" fill="#e9a180">Claude Code</text>
+    </g>
   </g>
 </svg>

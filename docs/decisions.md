@@ -369,3 +369,10 @@ open diamond marks the saved checkpoint. Keep the mark as an editable, transpare
 in `docs/assets/codebaton-symbol.svg`, with matching geometry embedded in the README hero
 so the hero renders as a self-contained image. Use shape as well as colour to communicate
 the handoff.
+
+**D-051 Octopus mascot (supersedes D-050).** Owner requested an octopus linking agents.
+Use custom SVG geometry with eight arms: two reach Codex and Claude Code terminal badges;
+six remain empty. Retain the checkpoint diamond as a small forehead detail. Expand the
+README hero so the mascot and terminal badges remain legible. The badges are drawn terminal
+representations with agent labels, not downloaded brand assets. Keep this iteration local
+for review without committing or pushing.
