@@ -8,8 +8,8 @@ No proxy, no API keys: your own subscriptions, the official CLIs.**
 [![Python](https://img.shields.io/pypi/pyversions/codebaton)](https://pypi.org/project/codebaton/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](https://github.com/aaajjjj/codebaton/blob/main/LICENSE)
 
-![codebaton demo: live usage for Claude Code and Codex, the agent menu, and the status line
-turning from green to red as Claude passes its threshold](https://raw.githubusercontent.com/aaajjjj/codebaton/main/docs/assets/demo.svg)
+![codebaton demo: status, watch, the agent menu, the in-session status line turning red at
+the threshold, an automatic hand-over from Claude Code to Codex, and the usage report](https://raw.githubusercontent.com/aaajjjj/codebaton/main/docs/assets/demo.svg)
 
 You're deep in a task with Claude Code and it says you've used most of your 5-hour limit.
 codebaton sees that coming. It shows each agent's usage against a threshold you choose,
@@ -40,6 +40,27 @@ codex        week   ░░░░░░░░░░│░░░░░░░░░
   uses its own sign-in.
 - **Ready for teams.** An organisation policy file locks permissions and approved agents on
   every machine, and `codebaton report` exports usage and hand-overs as JSON or CSV.
+
+## How it's different
+
+Plenty of tools touch this problem. Each covers one part of it:
+
+| | Model proxies / routers<br><sub>e.g. claude-code-router</sub> | Usage monitors<br><sub>e.g. Claude-Code-Usage-Monitor</sub> | Session converters<br><sub>e.g. baton</sub> | **codebaton** |
+|---|:---:|:---:|:---:|:---:|
+| Live usage of Claude Code **and** Codex | – | Claude only | – | ✅ |
+| Warns *before* the limit, in the session | – | – | – | ✅ status line |
+| Offers the next agent at your threshold | – | – | – | ✅ |
+| Runs the official CLIs, no proxy, no API keys | ❌ traffic goes through a proxy | ✅ | ✅ | ✅ |
+| Next agent continues the task | ✅ same session, other model | – | ✅ converts the transcript | ✅ HANDOFF.md + git |
+| Git checkpoint after every reply | – | – | – | ✅ only the agent's files |
+| Free local fallback (Ollama) | ✅ | – | – | ✅ with a memory check |
+| Organisation policy and usage reports | – | – | – | ✅ |
+| Agents supported | many models | 1 | 9 | 2 + local |
+
+In short, codebaton is the **traffic controller**: it knows when you're about to run out and
+moves you to the next agent with your work saved. It doesn't replace the agents or route
+their traffic. A session converter like baton is complementary, and using it at hand-over is
+on the roadmap.
 
 > Status: **alpha** (0.x). Tested on macOS with Claude Code and Codex CLI. Linux should work;
 > Windows is untested.
@@ -166,9 +187,13 @@ counts. A rate-limit error marks an agent as exhausted until its window resets.
 
 ## For teams and organisations
 
-**Organisation policy.** IT can deploy one file to every machine (for example with MDM).
-Projects can't loosen it. codebaton reads `$CODEBATON_POLICY` if set, otherwise
-`/etc/codebaton/policy.yaml`:
+codebaton is built for individuals first. The pieces below make it usable by a team today,
+but it is **alpha**: try it with a pilot group before rolling it out widely.
+
+**Organisation policy.** IT deploys one file to every machine (for example with MDM) at
+`/etc/codebaton/policy.yaml`. It always applies, and projects can only be stricter.
+`$CODEBATON_POLICY` can point at an *extra* policy (say, a team's), which can tighten the
+rules further but never loosen the machine-wide file.
 
 ```yaml
 # /etc/codebaton/policy.yaml
@@ -181,13 +206,23 @@ max_cap_percent: 80                 # keep headroom: hand over by 80% at the lat
 
 Whenever the policy changes a project's settings, codebaton says what it enforced.
 
-**Reporting.** `codebaton report --since 30d --json` summarises each repository's audit log
-(`.codebaton/audit.jsonl`): sessions, hours, checkpoints, hand-overs and rate limits per
-agent. Collect the JSON or CSV from many repositories with no server involved.
+**Reporting.** `codebaton report --since 30d --json` (or `--csv`) summarises a repository's
+audit log (`.codebaton/audit.jsonl`): sessions, hours, checkpoints, hand-overs and rate
+limits per agent. There is no server: collect the files with the tools you already use.
 
-**Why it suits companies:** no proxy and no extra credentials, so no new vendor sees your
-code; the official CLIs keep their own permission prompts and sandboxes; and every routing
-decision is logged locally.
+**Why it suits companies**
+- No proxy and no extra credentials, so no new vendor ever sees your code.
+- The official CLIs keep their own permission prompts and sandboxes.
+- Every routing decision is logged locally, in plain JSON lines.
+- MIT licence, small Python codebase, easy to audit.
+
+**What it isn't (yet)**
+- **Not a security boundary.** The policy governs sessions started *through codebaton*.
+  Someone can still run `claude` or `codex` directly. For hard enforcement, pair it with
+  [Claude Code managed settings](https://code.claude.com/docs/en/settings)
+  and your Codex admin controls.
+- **No central dashboard.** Reports are per repository. Aggregation is up to you for now.
+- **Tested on macOS.** Linux should work; Windows is untested.
 
 ## Local models (Ollama)
 
@@ -231,6 +266,8 @@ Report vulnerabilities privately: see [SECURITY.md](https://github.com/aaajjjj/c
 - [x] Live usage monitor (`watch`), team report (`report`), organisation policy
 - [ ] More agents (e.g. Gemini CLI) through the provider plug-in interface
 - [ ] Menu-bar widget and Linux desktop notifications
+- [ ] Use [baton](https://github.com/Kaseban/baton) at hand-over, when installed, so the next
+  agent also gets the full transcript
 
 Ideas and votes are welcome in [Issues](https://github.com/aaajjjj/codebaton/issues).
 
