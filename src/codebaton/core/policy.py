@@ -9,7 +9,7 @@ Profiles (v0):
 - strict:      the human approves every provider attempt; Claude gets no shell at all;
                web and push are always off.
 
-Web access and ``git push`` are switches in router.yaml (``allow_web``, ``allow_push``),
+Web access and ``git push`` are switches in .codebaton/config.yaml (``allow_web``, ``allow_push``),
 off unless turned on.
 
 Flags verified with ``claude --help`` (2.1.334) and ``codex exec --help`` (0.173.0).
@@ -44,7 +44,7 @@ def compile_flags(
     """Return the native permission arguments for ``adapter`` under ``profile``.
 
     ``allow_web`` / ``allow_push`` / ``allow_all_commands`` are personal-use switches from
-    router.yaml. The strict profile ignores them.
+    .codebaton/config.yaml. The strict profile ignores them.
     """
     if profile == "strict":
         allow_web = allow_push = allow_all_commands = False

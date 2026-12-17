@@ -60,7 +60,7 @@ def scenes(d: Path) -> list[list[tuple]]:
                     ("baton · Claude · 5h 31% · wk 23% / 50% · next: Codex", GREEN),
                     ("baton · Claude · 5h 47% · wk 23% / 50% · near threshold", YELLOW),
                     (
-                        "baton · Claude · 5h 52% · wk 23% / 50% · ⚠ over threshold: /exit to continue in Codex",
+                        "baton · Claude · 5h 52% · wk 23% / 50% · ⚠ /exit → Codex",
                         RED,
                     ),
                 ],
@@ -75,7 +75,10 @@ def scenes(d: Path) -> list[list[tuple]]:
                     ("Checkpoint saved: 3f2a9c1e7b4d", WHITE),
                     ("", WHITE),
                     ("claude_code reached its threshold (52% / 50%).", YELLOW),
-                    ("Continue in codex? It will pick up from HANDOFF.md. [Y/n]:", WHITE),
+                    (
+                        "Continue in codex? It will pick up from .codebaton/handoff.md. [Y/n]:",
+                        WHITE,
+                    ),
                 ],
             ),
             ("hold", 1.4),
@@ -85,7 +88,7 @@ def scenes(d: Path) -> list[list[tuple]]:
                 [
                     ("Opening codex. Exit it normally (/exit) to come back here.", GREEN),
                     ("", WHITE),
-                    ("# Codex reads HANDOFF.md and carries on with the same task", DIM),
+                    ("# Codex reads .codebaton/handoff.md and carries on with the same task", DIM),
                 ],
             ),
             ("hold", 4.0),

@@ -1,0 +1,25 @@
+# Example codebaton config: .codebaton/config.yaml (created by `codebaton init`, gitignored).
+# Never put secrets here: API keys come from env vars or the OS keychain.
+# Edits apply to an open session from the agent's next reply.
+providers:            # preference order: the first agent under its threshold wins
+  - name: claude_code
+    cap_percent: 50   # % used (as /usage shows it) at which codebaton hands over
+  - name: codex
+    cap_percent: 50   # Codex logs report percent used directly
+# Model Claude Code starts on. opusplan = Opus while planning (Shift+Tab), Sonnet while
+# coding. Also: sonnet, opus, haiku, or default (Claude Code decides). --model overrides.
+claude_model: opusplan
+profile: per_session  # overnight | per_session | strict
+executor: local
+warn_margin_percent: 5    # this close to a threshold, the agent updates the handoff notes
+git_checkpoint: true      # commit a checkpoint after every reply (false also hides the
+                          # "not a git repository" warning)
+# Extra permissions, off by default (the strict profile ignores them).
+allow_web: false          # agents may browse / search the web
+allow_push: false         # agents may run `git push`
+allow_all_commands: false # agents may run any shell command (npm, python, ...)
+ollama:                   # local model, shown in the agent menu
+  enabled: true
+  mode: agent             # agent (edits code via Codex) | chat (fast, no edits)
+  # model: llama3.2:1b    # set by `codebaton install-model`; default: first installed
+# gates: ["uv run pytest -q"]   # autopilot only: checks after each task

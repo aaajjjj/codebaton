@@ -9,7 +9,7 @@ from codebaton.config import ConfigError, load_model_routing, load_router_config
 from codebaton.core.audit import AuditLog
 from codebaton.discovery import codex_tiers, discover_codex_models
 
-EXAMPLE = Path(__file__).parents[2] / "examples" / "router.example.yaml"
+EXAMPLE = Path(__file__).parents[2] / "examples" / "config.example.yaml"
 
 
 def write(tmp_path: Path, text: str) -> Path:
@@ -21,8 +21,9 @@ def write(tmp_path: Path, text: str) -> Path:
 def test_example_config_is_valid() -> None:
     cfg = load_router_config(EXAMPLE)
     assert [p.name for p in cfg.providers] == ["claude_code", "codex"]
-    assert cfg.providers[0].cap_percent == 50 and cfg.profile == "overnight"
-    assert cfg.allow_web and cfg.allow_push and cfg.ollama is not None
+    assert cfg.providers[0].cap_percent == 50 and cfg.profile == "per_session"
+    assert not cfg.allow_web and not cfg.allow_push and cfg.ollama is not None
+    assert cfg.claude_model == "opusplan"
 
 
 def test_rejects_secret_keys(tmp_path: Path) -> None:

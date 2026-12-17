@@ -1,7 +1,7 @@
 """Plug-in interfaces. Every outer layer sits behind one of these Protocols.
 
 New providers, usage readers, executors or notifiers implement a Protocol and are named
-in router.yaml (built-in name or ``module:Class``); the core never changes.
+in .codebaton/config.yaml (built-in name or ``module:Class``); the core never changes.
 """
 
 from __future__ import annotations

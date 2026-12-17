@@ -5,6 +5,12 @@ codebaton v0: open the real Claude Code / Codex CLI with usage routing attached,
 work going when an agent nears its threshold. Personal use first; open source / MCP later.
 
 ## Done
+- 0.2 (2026-12-16, from the owner's dogfooding): codebaton's files live in `.codebaton/`
+  (config.yaml, model_routing.yaml, handoff.md, decisions.log; 0.1 projects are offered a
+  one-time move); project AGENTS.md is read, never created; `claude_model` (default
+  opusplan) for normal sessions; thresholds re-read live; "no checkpoints" warning at start
+  and in the status line; shorter over-threshold status line (D-050..D-053).
+- Status line colours (red over, yellow near), a pip-style update notice and `codebaton update [VERSION]` (D-054).
 - Octopus redesign (2026-12-05): custom eight-arm vector mascot, holding Codex and
   Claude Code terminal badges with six arms free; enlarged README hero and standalone
   `docs/assets/codebaton-symbol.svg`. Owner approved committing and pushing the reviewed visuals to main.
@@ -22,16 +28,10 @@ work going when an agent nears its threshold. Personal use first; open source / 
   (D-046..D-048).
 
 ## Next
-- PAUSED (2026-12-05): 0.1.0 is on PyPI, repo public at aaajjjj/codebaton with branch
-  rules, release automation and an animated demo. The owner is dogfooding it on another
-  project; collect friction from that before changing anything.
-- Owner, optional: `/install-github-app` (subscription token, skip its workflow files) to
-  switch on Claude PR reviews; launch posts from ~/Projects/codebaton-launch-kit.md.
-- Then: milestone 2 (quality gates, style contract), Gemini CLI provider, menu-bar widget.
-- Idea: on hand-over, optionally run Kaseban/baton (`baton convert`, if installed) so the next
-  agent also gets the full transcript. baton (29★, Rust) converts sessions between 9 agents
-  but has no usage monitoring or auto-switching; it is complementary. Positioning: "know
-  before you hit the limit, switch automatically"; avoid its "pass the baton" wording.
+- Owner: try 0.2 in ~/Projects/ai_fundamental_learning (accept the move into .codebaton/,
+  run `git init` there), then merge the Release PR.
+- Ideas, not scheduled: use Kaseban/baton at hand-over; Gemini CLI provider; desktop
+  notification at 80%; `codebaton doctor`; menu-bar widget; milestone 2 (quality gates).
 
 ## Open questions
 - (none)

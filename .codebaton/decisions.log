@@ -3,3 +3,6 @@
 2026-12-05: Replace the generic capsule symbol with custom SVG code brackets joined by a baton and checkpoint diamond; keep the redesign local per owner instruction.
 2026-12-05: Replace bracket symbol with an eight-arm octopus holding Codex and Claude Code terminal badges; leave six arms free and keep changes uncommitted and unpushed for local review.
 2026-12-05: Owner approved pushing the reviewed octopus and README visuals to main; verified changes cover presentation, demo rendering and project notes only, with no runtime changes.
+2026-12-16T23:59:45Z | claude_code | 0.2 changes: files moved into .codebaton/, claude_model (opusplan) for normal sessions, live thresholds, louder no-checkpoint warning, shorter status line (D-050..D-053)
+2026-12-17T00:24:17Z | claude_code | Coloured status line and a daily, opt-out PyPI update notice with release-notes link and install-specific upgrade command (D-054)
+2026-12-17 claude: `codebaton update [VERSION]` runs the install-method upgrade (pipx/uv/pip) or pins a version; notice points at it.

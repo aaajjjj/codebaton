@@ -456,7 +456,7 @@ def modelfile(name: str, context: int = AGENT_CONTEXT) -> str:
 
 
 def set_router_model(router_yaml: Path, model: str) -> None:
-    """Point ``ollama.model`` in router.yaml at ``model``, keeping comments and layout."""
+    """Point ``ollama.model`` in the config at ``model``, keeping comments and layout."""
     text = router_yaml.read_text(encoding="utf-8") if router_yaml.exists() else ""
     lines = text.splitlines()
     start = next((i for i, line in enumerate(lines) if re.match(r"^ollama:\s*(#.*)?$", line)), None)

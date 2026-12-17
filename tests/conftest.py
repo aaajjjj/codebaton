@@ -54,15 +54,19 @@ class FixedReader:
 
 
 def agent_writes_handoff(agent: str) -> Callable[[Path], None]:
-    """Simulate a well-behaved agent: rewrite HANDOFF.md and append to decisions.log."""
+    """Simulate a well-behaved agent: rewrite the handoff notes and append a decision."""
 
     def write(cwd: Path) -> None:
-        (cwd / "HANDOFF.md").write_text(
+        from codebaton.core.handoff import HandoffStore
+
+        store = HandoffStore(cwd)
+        store.handoff_path.parent.mkdir(parents=True, exist_ok=True)
+        store.handoff_path.write_text(
             f"# HANDOFF\n\n## Goal\nsynthetic goal\n\n## Done\n- {agent} did the task\n\n"
             "## Next\n- next step\n\n## Open questions\n- (none)\n",
             encoding="utf-8",
         )
-        with (cwd / "decisions.log").open("a", encoding="utf-8") as fh:
+        with store.decisions_path.open("a", encoding="utf-8") as fh:
             fh.write(f"2026-01-01T00:00:00Z | {agent} | synthetic decision\n")
 
     return write
@@ -141,3 +145,9 @@ def git_repo(tmp_path: Path) -> Path:
     git("add", "-A")
     git("commit", "-q", "-m", "init")
     return repo
+
+
+@pytest.fixture(autouse=True)
+def _no_network_update_check(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Tests never ask PyPI for the latest version."""
+    monkeypatch.setenv("CODEBATON_NO_UPDATE_CHECK", "1")

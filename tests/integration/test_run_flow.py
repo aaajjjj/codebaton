@@ -81,7 +81,9 @@ def test_claude_cap_zero_sends_task_to_codex_and_updates_handoff(git_repo: Path)
     outcome = orch.run("Add a /health endpoint")
     assert outcome.status == "ok" and outcome.provider == "codex"
     assert [c[0][0] for c in ex.calls] == ["codex"]  # Claude never called
-    assert "codex did the task" in (git_repo / "HANDOFF.md").read_text(encoding="utf-8")
+    assert "codex did the task" in (git_repo / ".codebaton" / "handoff.md").read_text(
+        encoding="utf-8"
+    )
     assert outcome.commit and git_log(git_repo)[0].startswith("chore(codebaton): codex")
     route = next(e for e in audit.read() if e["event"] == "route")
     assert route["chosen"] == "codex" and route["usage"]["claude_code"]["cap"] == 0
@@ -103,7 +105,7 @@ def test_rate_limit_on_claude_switches_to_codex_with_handoff(git_repo: Path) -> 
     assert events.count("provider_call") == 2
     log = git_log(git_repo)
     assert any("claude_code rate-limited" in m for m in log)
-    assert "rate limit" in (git_repo / "decisions.log").read_text(encoding="utf-8")
+    assert "rate limit" in (git_repo / ".codebaton" / "decisions.log").read_text(encoding="utf-8")
     # Claude stays exhausted for the next task.
     assert orch.budget.usage("claude_code").exhausted
 
@@ -125,7 +127,9 @@ def test_agent_that_skips_handoff_gets_one_from_router(git_repo: Path) -> None:
     ex = FakeExecutor({"claude": lazy})
     orch, audit = build(git_repo, ex)
     assert orch.run("small thing").status == "ok"
-    assert "did not update HANDOFF.md" in (git_repo / "HANDOFF.md").read_text(encoding="utf-8")
+    assert "did not update the handoff notes" in (git_repo / ".codebaton" / "handoff.md").read_text(
+        encoding="utf-8"
+    )
     assert any(e["event"] == "agent_skipped_handoff" for e in audit.read())
 
 
@@ -178,10 +182,14 @@ def test_cli_init_creates_files_and_gitignore(
     monkeypatch.setattr("codebaton.cli.discover_codex_models", lambda: None)
     result = CliRunner().invoke(app, ["init", "--repo", str(tmp_path)])
     assert result.exit_code == 0, result.output
-    for name in ("router.yaml", "model_routing.yaml", "AGENTS.md", "HANDOFF.md", "decisions.log"):
-        assert (tmp_path / name).exists(), name
-    ignore = (tmp_path / ".gitignore").read_text(encoding="utf-8")
-    assert "router.yaml" in ignore and ".codebaton/" in ignore
+    for name in ("config.yaml", "model_routing.yaml", "handoff.md", "decisions.log"):
+        assert (tmp_path / ".codebaton" / name).exists(), name
+    # Nothing is created in the project's top folder except .gitignore lines.
+    assert sorted(p.name for p in tmp_path.iterdir()) == [".codebaton", ".gitignore"]
+    ignore = (tmp_path / ".gitignore").read_text(encoding="utf-8").splitlines()
+    assert ".codebaton/*" in ignore and "!.codebaton/handoff.md" in ignore
+    config = (tmp_path / ".codebaton" / "config.yaml").read_text(encoding="utf-8")
+    assert "claude_model: opusplan" in config and "over 50%" not in config
     # The files init wrote are themselves valid.
     status = CliRunner().invoke(app, ["status", "--repo", str(tmp_path)])
     assert status.exit_code == 0, status.output
@@ -230,7 +238,8 @@ def test_codex_rotates_models_by_tier(git_repo: Path) -> None:
 def _start_repo(repo: Path, claude_percent: float) -> UsageCache:
     cache = UsageCache(repo / "claude_usage.json")
     cache.save("claude_code", {"short": UsageWindow(claude_percent, 4102444800)})
-    (repo / "router.yaml").write_text(
+    (repo / ".codebaton").mkdir(exist_ok=True)
+    (repo / ".codebaton" / "config.yaml").write_text(
         "providers:\n"
         f"  - {{name: claude_code, cap_percent: 50, usage: {{path: {cache.path}}}}}\n"
         "  - {name: codex, cap_percent: 50, usage: {reader: manual}}\n",
@@ -238,7 +247,8 @@ def _start_repo(repo: Path, claude_percent: float) -> UsageCache:
     )
     HandoffStore(repo).init_files()
     (repo / ".gitignore").write_text(
-        ".codebaton/\nrouter.yaml\nclaude_usage.json\n", encoding="utf-8"
+        ".codebaton/*\n!.codebaton/handoff.md\n!.codebaton/decisions.log\nclaude_usage.json\n",
+        encoding="utf-8",
     )
     return cache
 
@@ -273,10 +283,12 @@ def test_start_opens_claude_then_hands_over_to_codex(
     assert codex_argv[:3] == ["codex", "-C", str(git_repo)]
     assert "taking over" in codex_argv[-1] and "claude_code" in codex_argv[-1]
     # Free safety net: Claude changed files without updating HANDOFF.md.
-    handoff = (git_repo / "HANDOFF.md").read_text(encoding="utf-8")
+    handoff = (git_repo / ".codebaton" / "handoff.md").read_text(encoding="utf-8")
     assert "Last session (claude_code, written by codebaton)" in handoff
     assert "index.html" in handoff
-    assert "switched claude_code -> codex" in (git_repo / "decisions.log").read_text("utf-8")
+    assert "switched claude_code -> codex" in (git_repo / ".codebaton" / "decisions.log").read_text(
+        "utf-8"
+    )
     log = subprocess.run(
         ["git", "log", "--format=%s"], cwd=git_repo, capture_output=True, text=True
     ).stdout
@@ -327,11 +339,13 @@ def test_first_use_offers_setup(git_repo: Path, monkeypatch: pytest.MonkeyPatch)
     monkeypatch.setattr("codebaton.cli.discover_codex_models", lambda: None)
     monkeypatch.setattr("codebaton.cli._run_agent", lambda argv, cwd: 0)
     declined = CliRunner().invoke(app, ["use", "claude", "--repo", str(git_repo)], input="n\n")
-    assert declined.exit_code == 0 and not (git_repo / "router.yaml").exists()
+    assert declined.exit_code == 0 and not (git_repo / ".codebaton" / "config.yaml").exists()
     accepted = CliRunner().invoke(app, ["use", "claude", "--repo", str(git_repo)], input="\n")
     assert accepted.exit_code == 0, accepted.output
     assert "not set up for codebaton yet" in accepted.output
-    assert (git_repo / "router.yaml").exists() and (git_repo / "HANDOFF.md").exists()
+    assert (git_repo / ".codebaton" / "config.yaml").exists()
+    assert (git_repo / ".codebaton" / "handoff.md").exists()
+    assert not (git_repo / "HANDOFF.md").exists() and not (git_repo / "AGENTS.md").exists()
 
 
 def test_outside_git_warns_and_defaults_to_no(
@@ -344,9 +358,9 @@ def test_outside_git_warns_and_defaults_to_no(
     folder.mkdir()
     declined = CliRunner().invoke(app, ["use", "claude", "--repo", str(folder)], input="\n")
     assert declined.exit_code == 0 and "not a git repository" in declined.output
-    assert not (folder / "router.yaml").exists()
+    assert not (folder / ".codebaton").exists()
     accepted = CliRunner().invoke(app, ["use", "claude", "--repo", str(folder)], input="y\n")
-    assert accepted.exit_code == 0 and (folder / "router.yaml").exists()
+    assert accepted.exit_code == 0 and (folder / ".codebaton" / "config.yaml").exists()
 
 
 def test_repo_defaults_to_git_top_level(git_repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -368,7 +382,7 @@ def test_use_ollama_chat_starts_and_stops_server(
     git_repo: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _start_repo(git_repo, claude_percent=10)
-    with (git_repo / "router.yaml").open("a", encoding="utf-8") as fh:
+    with (git_repo / ".codebaton" / "config.yaml").open("a", encoding="utf-8") as fh:
         fh.write("ollama:\n  enabled: true\n  model: llama3.2:1b\n")
     monkeypatch.setattr("codebaton.launcher.shutil.which", lambda b: "/x")
     monkeypatch.setattr("codebaton.cli.detect_ollama", lambda: OllamaInfo(True, ["llama3.2:1b"]))
@@ -393,3 +407,58 @@ def test_version_flag() -> None:
 
     result = CliRunner().invoke(app, ["--version"])
     assert result.exit_code == 0 and result.output.strip() == f"codebaton {__version__}"
+
+
+# --- 0.2: model default, tidy files, git warning --------------------------------------------
+
+
+def test_claude_starts_on_claude_model_unless_a_tier_is_given(
+    git_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _start_repo(git_repo, claude_percent=10)
+    _no_extras(monkeypatch)
+    launched: list[list[str]] = []
+    monkeypatch.setattr("codebaton.cli._run_agent", lambda argv, cwd: launched.append(argv) or 0)
+    use = ["use", "claude", "--repo", str(git_repo)]
+    assert CliRunner().invoke(app, use).exit_code == 0
+    assert launched[-1][launched[-1].index("--model") + 1] == "opusplan"  # the default
+    with (git_repo / ".codebaton" / "config.yaml").open("a", encoding="utf-8") as fh:
+        fh.write("claude_model: default\n")
+    assert CliRunner().invoke(app, use).exit_code == 0
+    assert "--model" not in launched[-1]  # Claude Code chooses on its own
+
+
+def test_old_projects_are_offered_a_move_into_codebaton_folder(
+    git_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _start_repo(git_repo, claude_percent=10)
+    legacy = git_repo / ".codebaton" / "config.yaml"
+    legacy.rename(git_repo / "router.yaml")  # as 0.1 left it
+    (git_repo / ".codebaton" / "handoff.md").rename(git_repo / "HANDOFF.md")
+    _no_extras(monkeypatch)
+    monkeypatch.setattr("codebaton.cli._run_agent", lambda argv, cwd: 0)
+    use = ["use", "claude", "--repo", str(git_repo)]
+    kept = CliRunner().invoke(app, use, input="n\n")
+    assert kept.exit_code == 0 and "Move them into .codebaton/?" in kept.output
+    assert (git_repo / "router.yaml").exists()  # declined: still works from the old place
+    moved = CliRunner().invoke(app, use, input="\n")
+    assert moved.exit_code == 0, moved.output
+    assert "moved router.yaml -> .codebaton/config.yaml" in moved.output
+    assert not (git_repo / "router.yaml").exists() and legacy.exists()
+    again = CliRunner().invoke(app, use)
+    assert "Move them" not in again.output
+
+
+def test_every_start_outside_git_warns_about_checkpoints(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _start_repo(tmp_path, claude_percent=10)
+    _no_extras(monkeypatch)
+    monkeypatch.setattr("codebaton.cli._run_agent", lambda argv, cwd: 0)
+    use = ["use", "claude", "--repo", str(tmp_path)]
+    for _ in range(2):
+        result = CliRunner().invoke(app, use)
+        assert "Not a git repository: no checkpoints" in result.output
+    with (tmp_path / ".codebaton" / "config.yaml").open("a", encoding="utf-8") as fh:
+        fh.write("git_checkpoint: false\n")
+    assert "no checkpoints" not in CliRunner().invoke(app, use).output

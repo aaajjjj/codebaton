@@ -15,8 +15,6 @@ htmlcov/
 .env
 .env.*
 !.env.example
-router.yaml
-.codebaton/
 
 # Logs
 *.log
@@ -29,3 +27,8 @@ router.yaml
 
 # Private design brief (kept locally, never published)
 docs/design/
+
+# codebaton
+.codebaton/*
+!.codebaton/handoff.md
+!.codebaton/decisions.log

@@ -376,3 +376,41 @@ six remain empty. Retain the checkpoint diamond as a small forehead detail. Expa
 README hero so the mascot and terminal badges remain legible. The badges are drawn terminal
 representations with agent labels, not downloaded brand assets. Keep this iteration local
 for review without committing or pushing.
+
+**D-050 Files live in `.codebaton/`.** Settings, model tiers, handoff notes and the
+decision log moved out of the project root, where they could collide with a project's own
+`HANDOFF.md` or `decisions.log`. Only the handoff notes and decision log are committed (via
+`!` lines in `.gitignore`). The project's `AGENTS.md`/`CLAUDE.md` are read, never created:
+the hand-over conventions reach Claude through `--append-system-prompt` and Codex through
+`-c developer_instructions=...` (verified with codex-cli 0.174). 0.1 projects keep working
+from the root until codebaton's one-time offer moves them (`core/paths.py`).
+
+**D-051 Normal sessions start Claude on `claude_model` (default `opusplan`).** Neither
+Claude Code nor Codex has a per-request "auto" model, and codebaton cannot see the task in
+an interactive session before the agent opens, so task-based tiers stay with autopilot
+(`codebaton run`). `opusplan` is Claude Code's own alias (Opus in plan mode, Sonnet for
+execution), which stretches subscription limits without any guessing. `default` leaves the
+choice to Claude Code; `--model` still picks a tier.
+
+**D-052 Threshold edits apply to an open session.** Hooks re-read the config when its
+modification time changes (and only then), with the organisation policy applied; an invalid
+or half-saved file keeps the last good threshold. Previously the threshold was frozen when
+the session opened, so lowering it mid-session did nothing.
+
+**D-053 Missing checkpoints are visible.** Outside a git repository every start prints a
+warning and the status line ends with `· no checkpoints` (`git_checkpoint: false` hides
+both). The over-threshold status line is shortened to `… / 50% · ⚠ /exit → Codex`, usage
+first, so the action fits narrow terminals; the Stop hook adds a chat message naming the
+next agent and the handoff file.
+
+**D-054 Colour and a pip-style update notice.** The status line is coloured with ANSI codes
+(Claude Code renders them): red for `⚠ /exit → <next>`, yellow near the threshold. On
+`codebaton` and `codebaton status`, a daily, anonymous PyPI lookup (1.5 s timeout, cached in
+`~/.codebaton`, silent on any failure) prints the new version, a link to its release notes
+and the upgrade command for the detected install method (pipx, uv tool, or pip with the
+running interpreter). It is skipped for editable installs, in CI and with
+`CODEBATON_NO_UPDATE_CHECK`. Prompted by a project whose own venv held an old copy of
+codebaton that silently shadowed the current one.
+`codebaton update [VERSION]` runs that same command (or pins a version with
+`pipx install --force` / `uv tool install --force` / `pip install codebaton==X`), so the
+notice can say one thing everywhere; source checkouts are told to `git pull` instead.

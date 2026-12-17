@@ -9,7 +9,9 @@ from pathlib import Path
 from codebaton.core.handoff import HandoffStore
 from codebaton.core.usage_cache import UsageCache
 from codebaton.hooks import (
-    WRAP_UP_REASON,
+    RED,
+    RESET,
+    YELLOW,
     SessionState,
     claude_stop,
     codex_notify,
@@ -17,6 +19,7 @@ from codebaton.hooks import (
     main,
     save_session,
     statusline,
+    wrap_up_reason,
 )
 from codebaton.plugins.base import UsageReading, UsageWindow
 
@@ -49,15 +52,17 @@ def git_log(repo: Path) -> list[str]:
 # --- status line ---------------------------------------------------------------------------
 
 
-def test_statusline_levels_and_cache(tmp_path: Path) -> None:
-    claude_session(tmp_path)
-    cache = UsageCache(tmp_path / "cache.json")
-    assert statusline(tmp_path, status_json(31), cache) == (
+def test_statusline_levels_and_cache(git_repo: Path) -> None:
+    claude_session(git_repo)
+    cache = UsageCache(git_repo / "cache.json")
+    assert statusline(git_repo, status_json(31), cache) == (
         "baton · Claude · 5h 31% · wk 19% / 50% · next: Codex"
     )
-    assert statusline(tmp_path, status_json(47), cache).endswith("near threshold")
-    over = statusline(tmp_path, status_json(52), cache)
-    assert "over threshold: /exit to continue in Codex" in over
+    assert statusline(git_repo, status_json(47), cache).endswith(f"{YELLOW}near threshold{RESET}")
+    # Usage first, then the action, kept short so it fits a narrow terminal.
+    assert statusline(git_repo, status_json(52), cache) == (
+        f"baton · Claude · 5h 52% · wk 19% / 50% · {RED}⚠ /exit → Codex{RESET}"
+    )
     saved = cache.load("claude_code")
     assert saved is not None and saved[1]["short"] == UsageWindow(52.0, FAR_FUTURE)
 
@@ -90,7 +95,8 @@ def test_stop_hook_asks_for_handoff_once_near_threshold(git_repo: Path) -> None:
     claude_session(git_repo)
     cache = cache_at(git_repo, 46)
     first = claude_stop(git_repo, "{}", cache)
-    assert first == {"decision": "block", "reason": WRAP_UP_REASON}
+    assert first == {"decision": "block", "reason": wrap_up_reason(git_repo)}
+    assert ".codebaton/handoff.md" in first["reason"]
     assert claude_stop(git_repo, "{}", cache) == {}  # only once per session
     state = load_session(git_repo)
     assert state is not None and state.warned
@@ -106,7 +112,7 @@ def test_stop_hook_over_threshold_tells_user_to_exit(git_repo: Path) -> None:
     claude_session(git_repo)
     out = claude_stop(git_repo, "{}", cache_at(git_repo, 55))
     assert out["decision"] == "block"  # first time: handoff, and...
-    assert "55% of its 50% threshold. Type /exit to continue in Codex" in out["systemMessage"]
+    assert "over its threshold (55% / 50%). Type /exit to switch to Codex" in out["systemMessage"]
     again = claude_stop(git_repo, "{}", cache_at(git_repo, 56))
     assert "decision" not in again and "systemMessage" in again  # keeps reminding
 
@@ -178,3 +184,45 @@ def test_codex_notify_for_local_model_only_checkpoints(git_repo: Path) -> None:
     sent: list[str] = []
     codex_notify(git_repo, "{}", FixedCodex(99), sent.append)  # type: ignore[arg-type]
     assert sent == [] and git_log(git_repo)[0] == "chore(codebaton): checkpoint (ollama)"
+
+
+# --- 0.2: live threshold and missing checkpoints ----------------------------------------------
+
+
+def test_statusline_flags_missing_checkpoints(tmp_path: Path) -> None:
+    claude_session(tmp_path)  # tmp_path is not a git repository
+    line = statusline(tmp_path, status_json(31), UsageCache(tmp_path / "c.json"))
+    assert line.endswith("· next: Codex · no checkpoints")
+
+
+CONFIG = (
+    "providers:\n"
+    "  - {{name: claude_code, cap_percent: {cap}}}\n"
+    "  - {{name: codex, cap_percent: 50}}\n"
+)
+
+
+def test_threshold_edits_apply_to_an_open_session(git_repo: Path) -> None:
+    config = git_repo / ".codebaton" / "config.yaml"
+    config.parent.mkdir(exist_ok=True)
+    config.write_text(
+        CONFIG.format(cap=50),
+        "utf-8",
+    )
+    claude_session(git_repo)
+    cache = UsageCache(git_repo / "cache.json")
+    assert statusline(git_repo, status_json(49, 10), cache).endswith(
+        f"/ 50% · {YELLOW}near threshold{RESET}"
+    )
+    config.write_text(
+        CONFIG.format(cap=48),
+        "utf-8",
+    )
+    assert statusline(git_repo, status_json(49, 10), cache).endswith(
+        f"/ 48% · {RED}⚠ /exit → Codex{RESET}"
+    )
+    state = load_session(git_repo)
+    assert state is not None and state.cap == 48
+    config.write_text("providers: [oops", "utf-8")  # half-saved file: keep the last good value
+    state = load_session(git_repo)
+    assert state is not None and state.cap == 48

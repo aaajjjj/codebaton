@@ -24,7 +24,7 @@ Pre-1.0: only the latest release receives fixes.
 - **Least privilege for unattended `run`.** Agents work in the repo directory. Codex runs in
   its `workspace-write` sandbox; Claude Code gets an explicit tool allow-list. Web access,
   `git push` and arbitrary commands are off unless `allow_web`, `allow_push` or
-  `allow_all_commands` is set in `router.yaml`, and the `strict` profile ignores those
+  `allow_all_commands` is set in `.codebaton/config.yaml`, and the `strict` profile ignores those
   switches. No profile uses `--dangerously-*` or bypass modes.
 - **Checkpoints commit only the agent's turn**, never work that was already uncommitted.
 - **Safe defaults.** If an approval cannot be asked (no terminal), the answer is "no".

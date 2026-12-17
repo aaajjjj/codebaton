@@ -253,7 +253,7 @@ class Orchestrator:
                 self._router_handoff(
                     task_text,
                     before,
-                    done=f"{name} completed the task (agent did not update HANDOFF.md): "
+                    done=f"{name} completed the task (agent did not update the handoff notes): "
                     f"{result.output[-300:]}",
                     next_step="Review the change and pick the next task.",
                 )

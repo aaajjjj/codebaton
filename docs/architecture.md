@@ -16,7 +16,7 @@ flowchart LR
     router -->|opens, with notify hook| codex["🟢 Codex CLI"]
     router -->|starts on demand| ollama["🦙 Ollama (local model)"]
     claude & codex -->|read & edit| repo["📁 git repository"]
-    router -->|checkpoints, HANDOFF.md| repo
+    router -->|checkpoints, handoff notes| repo
     mcp["🤖 MCP clients (coming soon)"] -.->|usage & handoff tools| router
 ```
 
@@ -42,7 +42,7 @@ using it showed that people want the agents' own interactive CLIs, so v0.1 shift
 usage table ─▶ menu (Enter = first agent under threshold) ─▶ real CLI opens
    inside the session (hooks, session-only):
      status bar: usage vs threshold │ after each reply: checkpoint of files changed this turn
-     near threshold: agent asked once to update HANDOFF.md │ over: "type /exit"
+     near threshold: agent asked once to update the handoff notes │ over: "type /exit"
    on /exit: checkpoint; HANDOFF note from git if the agent skipped it;
              over threshold? ─▶ "Continue in <next>?" ─▶ next CLI opens with a takeover prompt
 ```
@@ -76,11 +76,12 @@ task ─▶ model tier decision ─▶ approval (profile) ─▶ budget: % used 
 | `core/usage_cache.py` | Per-user cache of provider-reported usage percentages |
 | `launcher.py` | Menu + argv that open a native agent CLI with session-only hooks |
 | `hooks.py` | Status line, Claude Stop hook, Codex notify hook (run inside sessions) |
-| `config.py` | Pydantic models for `router.yaml` / `model_routing.yaml`; rejects secrets |
+| `config.py` | Pydantic models for `.codebaton/config.yaml` / `model_routing.yaml`; rejects secrets |
 | `discovery.py` | Reads the Codex model list for `init` |
 | `core/router.py` | `select_provider` + `Orchestrator` (the run loop and failover) |
 | `core/budget.py` | Percent used per provider; manual fallback; exhaustion marks |
-| `core/handoff.py` | AGENTS.md / HANDOFF.md / decisions.log, prompt building, git checkpoints |
+| `core/paths.py` | where codebaton's files live (`.codebaton/`; 0.1 layout and migration) |
+| `core/handoff.py` | handoff notes, decision log, prompt building, git checkpoints |
 | `monitor.py` | `watch`: live usage windows, thresholds and reset countdowns (no network) |
 | `report.py` | `report`: sessions, hours, checkpoints and hand-overs from the audit log |
 | `core/policy.py` | Profiles → native CLI permission flags; approval points |

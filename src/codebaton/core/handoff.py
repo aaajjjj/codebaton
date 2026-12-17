@@ -1,4 +1,8 @@
-"""Shared memory: AGENTS.md, HANDOFF.md, decisions.log and git checkpoints."""
+"""Shared memory: handoff notes, the decision log and git checkpoints.
+
+File locations come from ``core.paths`` (``.codebaton/`` since 0.2; the project root for
+projects set up by 0.1). The project's own AGENTS.md is read, never created.
+"""
 
 from __future__ import annotations
 
@@ -9,28 +13,10 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
-AGENTS_FILE = "AGENTS.md"
-HANDOFF_FILE = "HANDOFF.md"
-DECISIONS_FILE = "decisions.log"
-STATE_DIR = ".codebaton"
+from codebaton.core.paths import STATE_DIR, ProjectFiles
+
 BASELINE_FILE = "baseline.json"
 DELETED = "<deleted>"
-
-AGENTS_TEMPLATE = """# AGENTS.md
-
-Shared instructions for every coding agent working in this repo (Codex reads this
-natively; CLAUDE.md should point here).
-
-## Goal
-<!-- One paragraph: what this project is for and what "done" looks like. -->
-
-## Conventions
-- Small, focused changes. Run the tests before finishing.
-- Never write secrets into files; read keys from env vars or the OS keychain.
-- After work that changes files, update HANDOFF.md and append one line to decisions.log.
-  Plain questions need no update. Keep HANDOFF.md short (under ~60 lines): it is read
-  at every handover, so move old detail to decisions.log.
-"""
 
 HANDOFF_TEMPLATE = """# HANDOFF
 
@@ -47,12 +33,14 @@ HANDOFF_TEMPLATE = """# HANDOFF
 - (none)
 """
 
-HANDOFF_INSTRUCTIONS = """
+
+def handoff_instructions(handoff: str, decisions: str) -> str:
+    return f"""
 ---
 When you finish (or must stop), you MUST:
-1. Rewrite HANDOFF.md with exactly these sections: "## Goal", "## Done", "## Next",
+1. Rewrite {handoff} with exactly these sections: "## Goal", "## Done", "## Next",
    "## Open questions". Write it so a different agent can resume with no other context.
-2. Append one line to decisions.log: "<ISO timestamp> | <agent> | <decision and why>".
+2. Append one line to {decisions}: "<ISO timestamp> | <agent> | <decision and why>".
 Do not commit; the router makes the git checkpoint.
 """
 
@@ -66,43 +54,50 @@ class Snapshot:
 class HandoffStore:
     def __init__(self, repo: Path) -> None:
         self.repo = repo
+        self.files = ProjectFiles(repo)
 
     @property
     def agents_path(self) -> Path:
-        return self.repo / AGENTS_FILE
+        return self.files.agents
 
     @property
     def handoff_path(self) -> Path:
-        return self.repo / HANDOFF_FILE
+        return self.files.handoff
 
     @property
     def decisions_path(self) -> Path:
-        return self.repo / DECISIONS_FILE
+        return self.files.decisions
+
+    @property
+    def handoff_name(self) -> str:
+        return self.files.rel(self.handoff_path)
+
+    @property
+    def decisions_name(self) -> str:
+        return self.files.rel(self.decisions_path)
 
     def init_files(self) -> list[str]:
-        """Create AGENTS.md, HANDOFF.md and decisions.log if missing. Returns created names."""
+        """Create the handoff notes and decision log if missing. Returns created paths."""
         created: list[str] = []
-        for path, content in (
-            (self.agents_path, AGENTS_TEMPLATE),
-            (self.handoff_path, HANDOFF_TEMPLATE),
-            (self.decisions_path, ""),
-        ):
+        for path, content in ((self.handoff_path, HANDOFF_TEMPLATE), (self.decisions_path, "")):
             if not path.exists():
+                path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text(content, encoding="utf-8")
-                created.append(path.name)
+                created.append(self.files.rel(path))
         return created
 
     def _read(self, path: Path) -> str:
         return path.read_text(encoding="utf-8") if path.exists() else ""
 
     def build_prompt(self, task: str, agent: str, instructions: str = "") -> str:
+        agents = self._read(self.agents_path).strip()
         return (
             f"You are {agent}, working in this repository as part of a multi-agent rotation.\n\n"
-            f"=== AGENTS.md ===\n{self._read(self.agents_path).strip()}\n\n"
-            f"=== HANDOFF.md (state left by the previous agent) ===\n"
+            + (f"=== AGENTS.md (project instructions) ===\n{agents}\n\n" if agents else "")
+            + f"=== {self.handoff_name} (state left by the previous agent) ===\n"
             f"{self._read(self.handoff_path).strip()}\n\n"
             f"=== TASK ===\n{task.strip()}\n"
-            f"{instructions or HANDOFF_INSTRUCTIONS}"
+            f"{instructions or handoff_instructions(self.handoff_name, self.decisions_name)}"
         )
 
     def snapshot(self) -> Snapshot:
@@ -124,6 +119,7 @@ class HandoffStore:
         def bullets(items: list[str]) -> str:
             return "\n".join(f"- {i}" for i in items) if items else "- (none)"
 
+        self.handoff_path.parent.mkdir(parents=True, exist_ok=True)
         self.handoff_path.write_text(
             f"# HANDOFF\n\n## Goal\n{goal}\n\n## Done\n{bullets(done)}\n\n"
             f"## Next\n{bullets(next_steps)}\n\n## Open questions\n{bullets(questions)}\n",
@@ -133,6 +129,7 @@ class HandoffStore:
     def append_decision(self, actor: str, decision: str) -> None:
         ts = datetime.now(UTC).isoformat(timespec="seconds")
         line = f"{ts} | {actor} | {' '.join(decision.split())}\n"
+        self.decisions_path.parent.mkdir(parents=True, exist_ok=True)
         with self.decisions_path.open("a", encoding="utf-8") as fh:
             fh.write(line)
 
@@ -194,9 +191,10 @@ class HandoffStore:
                     paths.append(entries[i])
                 i += 1
         state: dict[str, str] = {}
+        shared = self.files.shared_notes()
         for path in paths:
-            if path == STATE_DIR or path.startswith(f"{STATE_DIR}/"):
-                continue  # the router's own state is never committed
+            if (path == STATE_DIR or path.startswith(f"{STATE_DIR}/")) and path not in shared:
+                continue  # the router's own state is never committed; shared notes are
             full = self.repo / path
             try:
                 state[path] = hashlib.sha256(full.read_bytes()).hexdigest()

@@ -1,4 +1,4 @@
-"""Load and validate router.yaml and model_routing.yaml.
+"""Load and validate the settings (.codebaton/config.yaml) and model tiers.
 
 Neither file may hold secrets. API keys come from env vars or the OS keychain;
 any key that looks like a credential is rejected at load time.
@@ -18,8 +18,6 @@ Profile = Literal["overnight", "per_session", "strict"]
 Tier = Literal["haiku", "sonnet", "opus"]
 TIER_ORDER: tuple[Tier, ...] = ("haiku", "sonnet", "opus")
 
-ROUTER_FILE = "router.yaml"
-MODEL_ROUTING_FILE = "model_routing.yaml"
 STATE_DIR = ".codebaton"
 
 _SECRET_KEY = re.compile(r"(api[_-]?key|secret|token|password|passwd|credential)", re.IGNORECASE)
@@ -89,6 +87,10 @@ class RouterConfig(_Strict):
     # Deterministic gates run after a task (e.g. ["uv run pytest -q"]). Empty = no gates.
     gates: list[str] = Field(default_factory=list)
     git_checkpoint: bool = True
+    # Model Claude Code starts on in interactive sessions, unless --model picks a tier.
+    # "opusplan" = Opus while planning, Sonnet while writing code (a Claude Code alias).
+    # "default" = whatever Claude Code would choose on its own.
+    claude_model: str = "opusplan"
     # Extra permissions, off by default; users opt in per project. The strict profile and
     # an org policy's `deny` list override them.
     allow_web: bool = False  # Claude WebFetch/WebSearch; Codex live web search + network
@@ -209,7 +211,7 @@ def default_model_routing() -> ModelRoutingConfig:
                 },
             },
             "force_opus_if": {
-                "paths": ["src/codebaton/core/policy.py", "**/auth/**", "**/migrations/**"],
+                "paths": ["**/auth/**", "**/migrations/**"],
                 "keywords": ["security", "auth", "migration", "delete", "production"],
             },
             "task_type_keywords": {
@@ -253,7 +255,7 @@ class OrgPolicy(_Strict):
 
     minimum_profile: Profile | None = None
     deny: list[Literal["web", "push", "all_commands"]] = Field(default_factory=list)
-    allowed_agents: list[str] | None = None  # provider names from router.yaml, plus "ollama"
+    allowed_agents: list[str] | None = None  # provider names from the config, plus "ollama"
     require_checkpoints: bool = False
     max_cap_percent: float | None = Field(default=None, gt=0, le=100)
 
@@ -331,7 +333,7 @@ def apply_org_policy(config: RouterConfig, policy: OrgPolicy) -> tuple[RouterCon
         removed = [p["name"] for p in data["providers"] if p["name"] not in allowed]
         if not kept:
             raise ConfigError(
-                "The organisation policy allows none of the agents in router.yaml "
+                "The organisation policy allows none of the agents in the config "
                 f"(allowed: {', '.join(sorted(allowed))})."
             )
         data["providers"] = kept

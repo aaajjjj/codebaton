@@ -20,7 +20,8 @@ small commands run inside the session, so routing still works:
     shows a desktop notification (Codex has no way to inject text into its own UI).
 
 Each command reads ``.codebaton/session.json``, written by the router when it opens the
-session, so hooks stay fast (no config parsing) and know the agent, threshold and next agent.
+session, so hooks know the agent, threshold and next agent. When the settings file changes
+during a session, the threshold is re-read from it (only then, so hooks stay fast).
 Hooks must never break the agent's session: every failure is swallowed.
 """
 
@@ -35,20 +36,25 @@ from typing import Any
 
 from codebaton.core.audit import AuditLog
 from codebaton.core.handoff import HandoffStore
+from codebaton.core.paths import ProjectFiles
 from codebaton.core.usage_cache import UsageCache
 from codebaton.plugins.base import UsageWindow
 from codebaton.plugins.usage.cached import CachedUsageReader
 from codebaton.plugins.usage.codex_logs import CodexLogsReader
 
 SESSION_FILE = "session.json"
+RED, YELLOW, RESET = "\033[1;31m", "\033[33m", "\033[0m"
 LABELS = {"claude_code": "Claude", "codex": "Codex", "ollama": "Ollama"}
 
-WRAP_UP_REASON = (
-    "codebaton: you are close to your usage threshold and another agent may take over "
-    "after this. Before stopping, bring HANDOFF.md fully up to date (## Goal, ## Done, "
-    "## Next, ## Open questions) so a different agent can continue without asking, and "
-    "append one line to decisions.log. Then stop."
-)
+
+def wrap_up_reason(repo: Path) -> str:
+    store = HandoffStore(repo)
+    return (
+        "codebaton: you are close to your usage threshold and another agent may take over "
+        f"after this. Before stopping, bring {store.handoff_name} fully up to date (## Goal, "
+        "## Done, ## Next, ## Open questions) so a different agent can continue without "
+        f"asking, and append one line to {store.decisions_name}. Then stop."
+    )
 
 
 @dataclass
@@ -60,6 +66,7 @@ class SessionState:
     git_checkpoint: bool = True
     warned: bool = False  # handoff already requested this session
     over_notified: bool = False  # "over threshold" already announced (Codex)
+    config_mtime: float | None = None  # settings file version the threshold was read from
 
 
 def label(name: str | None) -> str:
@@ -79,9 +86,41 @@ def save_session(repo: Path, state: SessionState) -> None:
 def load_session(repo: Path) -> SessionState | None:
     try:
         data = json.loads(session_path(repo).read_text(encoding="utf-8"))
-        return SessionState(**data)
+        state = SessionState(**data)
     except (OSError, ValueError, TypeError):
         return None
+    return refresh_threshold(repo, state)
+
+
+def refresh_threshold(repo: Path, state: SessionState) -> SessionState:
+    """Pick up threshold edits made while the session is open (org policy still applies)."""
+    path = ProjectFiles(repo).config
+    try:
+        mtime = path.stat().st_mtime
+    except OSError:
+        return state
+    if mtime == state.config_mtime:
+        return state
+    try:
+        from codebaton.config import apply_org_policy, load_org_policy, load_router_config
+
+        config = load_router_config(path)
+        found = load_org_policy()
+        if found:
+            config, _ = apply_org_policy(config, found[0])
+    except Exception:  # a half-saved or invalid file: keep the last good threshold
+        return state
+    for provider in config.providers:
+        if provider.name == state.agent:
+            state.cap = provider.cap_percent
+    state.warn_margin = config.warn_margin_percent
+    state.config_mtime = mtime
+    save_session(repo, state)
+    return state
+
+
+def _no_checkpoints(repo: Path, state: SessionState) -> bool:
+    return state.git_checkpoint and not (repo / ".git").exists()
 
 
 # -- status line ------------------------------------------------------------------------------
@@ -117,8 +156,9 @@ def statusline(repo: Path, raw: str, cache: UsageCache | None = None) -> str:
         cached = cache.load(state.agent)
         if cached is None or cached[1] != windows:  # avoid rewriting on every refresh
             cache.save(state.agent, windows)
+    tail = " · no checkpoints" if _no_checkpoints(repo, state) else ""
     if not windows:
-        return f"baton · {label(state.agent)} usage n/a / {state.cap:.0f}%"
+        return f"baton · {label(state.agent)} usage n/a / {state.cap:.0f}%{tail}"
     five = windows.get("short")
     week = windows.get("long")
     percent = max(w.percent for w in windows.values())
@@ -128,14 +168,16 @@ def statusline(repo: Path, raw: str, cache: UsageCache | None = None) -> str:
     if week:
         parts.append(f"wk {week.percent:.0f}%")
     text = " · ".join(parts) + f" / {state.cap:.0f}%"
+    # Short on purpose: the action must still fit in a narrow terminal. Claude Code renders
+    # ANSI colours in the status line: red over the threshold, yellow near it.
     if percent >= state.cap:
-        target = label(state.next_agent) if state.next_agent else "the next agent"
-        text += f" · ⚠ over threshold: /exit to continue in {target}"
+        action = f"⚠ /exit → {label(state.next_agent)}" if state.next_agent else "⚠ over"
+        text += f" · {RED}{action}{RESET}"
     elif percent >= state.cap - state.warn_margin:
-        text += " · near threshold"
+        text += f" · {YELLOW}near threshold{RESET}"
     elif state.next_agent:
         text += f" · next: {label(state.next_agent)}"
-    return text
+    return text + tail
 
 
 # -- Claude Stop hook -----------------------------------------------------------------------
@@ -167,13 +209,19 @@ def claude_stop(repo: Path, raw: str, cache: UsageCache | None = None) -> dict[s
         state.warned = True
         save_session(repo, state)
         audit.record("wrap_up", provider=state.agent, percent=reading.percent)
-        out = {"decision": "block", "reason": WRAP_UP_REASON}
+        out = {"decision": "block", "reason": wrap_up_reason(repo)}
     if reading.percent >= state.cap:
-        target = label(state.next_agent) if state.next_agent else "another agent"
-        out["systemMessage"] = (
-            f"codebaton: {label(state.agent)} is at {reading.percent:.0f}% of its "
-            f"{state.cap:.0f}% threshold. Type /exit to continue in {target}."
+        where = (
+            f"{label(state.agent)} is over its threshold "
+            f"({reading.percent:.0f}% / {state.cap:.0f}%)"
         )
+        if state.next_agent:
+            out["systemMessage"] = (
+                f"codebaton: {where}. Type /exit to switch to {label(state.next_agent)}; it "
+                f"will pick up from {HandoffStore(repo).handoff_name}."
+            )
+        else:
+            out["systemMessage"] = f"codebaton: {where}, and no other agent has room right now."
     return out
 
 
@@ -227,19 +275,20 @@ def codex_notify(
     if reading.percent is None:
         return
     target = label(state.next_agent) if state.next_agent else "another agent"
+    handoff = HandoffStore(repo).handoff_name
     if reading.percent >= state.cap and not state.over_notified:
         state.over_notified = state.warned = True
         save_session(repo, state)
         notify(
             f"Codex is at {reading.percent:.0f}% of its {state.cap:.0f}% threshold. Ask it to "
-            f"update HANDOFF.md, then /exit to continue in {target}."
+            f"update {handoff}, then /exit to continue in {target}."
         )
     elif reading.percent >= state.cap - state.warn_margin and not state.warned:
         state.warned = True
         save_session(repo, state)
         notify(
             f"Codex is near its threshold ({reading.percent:.0f}% / {state.cap:.0f}%). "
-            "Good moment to ask it to update HANDOFF.md."
+            f"Good moment to ask it to update {handoff}."
         )
 
 

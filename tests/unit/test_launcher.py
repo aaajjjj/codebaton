@@ -6,10 +6,10 @@ from pathlib import Path
 from codebaton.config import OllamaConfig, ProviderConfig, RouterConfig
 from codebaton.core.budget import ProviderUsage
 from codebaton.launcher import (
-    CLAUDE_CONVENTIONS,
     OllamaInfo,
     build_menu,
     claude_settings,
+    conventions,
     launch_argv,
     next_agent,
     session_prompt,
@@ -91,7 +91,11 @@ def test_session_prompt() -> None:
     assert session_prompt(None, None) == ""  # fresh start: CLI opens instantly
     assert session_prompt("fix the bug", None) == "fix the bug"
     takeover = session_prompt(None, "claude_code")
-    assert "taking over" in takeover and "HANDOFF.md" in takeover and "claude_code" in takeover
+    assert (
+        "taking over" in takeover
+        and ".codebaton/handoff.md" in takeover
+        and "claude_code" in takeover
+    )
     assert session_prompt("add a footer", "codex").endswith("Then: add a footer")
 
 
@@ -103,7 +107,7 @@ def test_claude_argv_carries_session_only_hooks(tmp_path: Path) -> None:
     assert "codebaton.hooks statusline" in settings["statusLine"]["command"]
     stop = settings["hooks"]["Stop"][0]["hooks"][0]["command"]
     assert "codebaton.hooks claude-stop" in stop and str(tmp_path) in stop
-    assert argv[3:5] == ["--append-system-prompt", CLAUDE_CONVENTIONS]
+    assert argv[3:5] == ["--append-system-prompt", conventions(tmp_path)]
     assert "--model" not in argv and len(argv) == 5  # no model, no prompt
     with_model = launch_argv("claude_code", "hi", cfg(), INFO, tmp_path, model="sonnet")
     assert with_model[-3:] == ["--model", "sonnet", "hi"]
@@ -139,7 +143,18 @@ def test_codex_argv(tmp_path: Path) -> None:
     ]
     assert argv[-1] == "go"
     plain = launch_argv("codex", "", cfg(), INFO, tmp_path)
-    assert "--search" not in plain and "-m" not in plain and plain[-1].startswith("notify=")
+    assert "--search" not in plain and "-m" not in plain
+    # Codex gets the same notes conventions as Claude, without touching AGENTS.md.
+    assert plain[-1] == f"developer_instructions={json.dumps(conventions(tmp_path))}"
+
+
+def test_conventions_point_at_notes_and_project_agents_md(tmp_path: Path) -> None:
+    text = conventions(tmp_path)
+    assert ".codebaton/handoff.md" in text and "AGENTS.md" not in text
+    (tmp_path / "AGENTS.md").write_text("# our own rules\n", encoding="utf-8")
+    assert "AGENTS.md; follow them" in conventions(tmp_path)
+    (tmp_path / "router.yaml").write_text("providers: []\n", encoding="utf-8")  # a 0.1 project
+    assert "HANDOFF.md holds" in conventions(tmp_path)
 
 
 def test_ollama_argv(tmp_path: Path) -> None:

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import shlex
 import shutil
 import subprocess
 import time
@@ -11,10 +12,8 @@ from typing import Annotated
 import typer
 import yaml
 
-from codebaton import monitor, report
+from codebaton import monitor, report, update_check
 from codebaton.config import (
-    MODEL_ROUTING_FILE,
-    ROUTER_FILE,
     STATE_DIR,
     TIER_ORDER,
     ConfigError,
@@ -29,6 +28,7 @@ from codebaton.core.audit import AuditLog
 from codebaton.core.budget import BudgetManager, ProviderUsage
 from codebaton.core.handoff import HandoffStore
 from codebaton.core.model_routing import HaikuClassifier, native_model
+from codebaton.core.paths import ProjectFiles
 from codebaton.core.policy import terminal_confirm
 from codebaton.core.router import Orchestrator, select_provider
 from codebaton.core.usage_cache import UsageCache
@@ -80,11 +80,12 @@ Everyday use (run inside your project folder):
   codebaton status       usage of each agent vs its threshold
   codebaton watch        live usage with reset countdowns (Ctrl+C to stop)
   codebaton report       sessions, hours and hand-overs per agent (--json, --csv)
+  codebaton update       update codebaton (or: codebaton update 0.2.0)
 
 \b
 First time in a project? codebaton offers to set it up (same as `init`).
 Unattended one-off task (scripts, overnight)? codebaton run "<task>"
-Settings live in router.yaml. Details: codebaton COMMAND --help"""
+Settings live in .codebaton/config.yaml. Details: codebaton COMMAND --help"""
 
 app = typer.Typer(
     add_completion=False,
@@ -104,9 +105,11 @@ ROUTER_TEMPLATE = """\
 # codebaton config. Never put secrets here: keys come from env vars or the OS keychain.
 providers:            # preference order: first provider under its cap wins
   - name: claude_code
-    cap_percent: 50   # over 50% used (as /usage shows it) -> switch to Codex
+    cap_percent: 50   # % used (as /usage shows it) at which codebaton hands over
   - name: codex
     cap_percent: 50
+# Changes here apply to an open session from its next reply.
+claude_model: opusplan  # Opus while planning, Sonnet while coding. Or: sonnet, opus, default
 profile: per_session  # overnight | per_session | strict
 executor: local
 # Extra permissions for unattended `codebaton run` (and Codex web search). Off by
@@ -121,8 +124,6 @@ ollama:               # local model, shown in the agent menu; runs through Codex
   # model: llama3.2:1b   # set by `codebaton install-model`; default: first installed
 # gates: ["uv run pytest -q"]   # optional checks after each task; failure retries one tier up
 """
-
-GITIGNORE_LINES = [ROUTER_FILE, f"{STATE_DIR}/", ".env"]
 
 
 def _git_root(path: Path) -> Path | None:
@@ -148,22 +149,46 @@ def _repo(repo: Path | None) -> Path:
     return _git_root(cwd) or cwd
 
 
+def _update_notice() -> None:
+    """pip-style "new release available" lines (at most one PyPI check a day)."""
+    lines = update_check.check()
+    for line in lines:
+        typer.secho(line, fg=typer.colors.YELLOW, err=True)
+    if lines:
+        typer.echo(err=True)
+
+
 def _ensure_setup(repo: Path) -> None:
-    """First use in a folder: offer to create router.yaml and the shared notes."""
-    if (repo / ROUTER_FILE).exists():
+    """First use in a folder: offer to set it up. Older projects: offer to tidy their files."""
+    files = ProjectFiles(repo)
+    if files.configured:
+        moves = files.legacy_moves()
+        if moves:
+            names = ", ".join(old.name for old, _ in moves)
+            typer.secho(
+                f"codebaton now keeps its files in {STATE_DIR}/ so they never clash with "
+                f"your project's own files.\nThis project still has them in the top folder: "
+                f"{names}.",
+                fg=typer.colors.CYAN,
+            )
+            if typer.confirm(f"Move them into {STATE_DIR}/?", default=True):
+                for line in files.migrate():
+                    typer.echo(f"  moved {line}")
+                typer.echo()
         return
     typer.echo(f"{repo} is not set up for codebaton yet.")
     if _git_root(repo) is None:
         typer.secho(
             "Warning: this folder is not a git repository. codebaton saves progress as git\n"
-            "commits, so there would be no checkpoints, and its setup files would be created\n"
-            "right here. Usually you want to `cd` into a project first (or run `git init`).",
+            "commits, so there would be no checkpoints. Usually you want to `cd` into a\n"
+            "project first (or run `git init`).",
             fg=typer.colors.YELLOW,
         )
         if not typer.confirm("Set up this folder anyway?", default=False):
             raise typer.Exit(0)
     elif not typer.confirm(
-        "Set it up now? (creates router.yaml, AGENTS.md, HANDOFF.md)", default=True
+        f"Set it up now? (creates a {STATE_DIR}/ folder; your files are not touched)",
+        default=True,
     ):
         raise typer.Exit(0)
     init(repo=repo)
@@ -172,7 +197,7 @@ def _ensure_setup(repo: Path) -> None:
 
 def _load(repo: Path) -> RouterConfig:
     try:
-        return _with_org_policy(load_router_config(repo / ROUTER_FILE))
+        return _with_org_policy(load_router_config(ProjectFiles(repo).config))
     except ConfigError as exc:
         typer.secho(str(exc), fg=typer.colors.RED, err=True)
         raise typer.Exit(2) from exc
@@ -310,13 +335,20 @@ def start(
 ) -> None:
     """Show usage and open the recommended agent's real CLI (the default command)."""
     root = _repo(repo)
+    _update_notice()
     _ensure_setup(root)
     config = _load(root)
+    if config.git_checkpoint and not (root / ".git").exists():
+        typer.secho(
+            "Not a git repository: no checkpoints will be saved. Run `git init` to turn them "
+            "on, or set git_checkpoint: false to hide this.",
+            fg=typer.colors.YELLOW,
+        )
     if model and model not in TIER_ORDER:
         typer.secho("--model must be haiku, sonnet or opus.", fg=typer.colors.RED, err=True)
         raise typer.Exit(2)
     try:
-        routing = load_model_routing(root / MODEL_ROUTING_FILE)
+        routing = load_model_routing(ProjectFiles(root).model_routing)
         budget = _budget(root, config)
     except (ConfigError, PluginError) as exc:
         typer.secho(str(exc), fg=typer.colors.RED, err=True)
@@ -383,6 +415,8 @@ def start(
             if model and name in known
             else ("", None)
         )
+        if not native and name == "claude_code" and config.claude_model != "default":
+            native = config.claude_model  # e.g. opusplan; --model picks a tier instead
         mode = "chat" if chat else (config.ollama.mode if config.ollama else "agent")
         via_codex = name == "ollama" and mode == "agent" and shutil.which("codex") is not None
         server = None
@@ -415,7 +449,11 @@ def start(
                     "codebaton use ollama --chat",
                     fg=typer.colors.YELLOW,
                 )
-        prompt = session_prompt(task, takeover_from) if name != "ollama" or via_codex else ""
+        prompt = (
+            session_prompt(task, takeover_from, store.handoff_name)
+            if name != "ollama" or via_codex
+            else ""
+        )
         argv = launch_argv(
             name,
             prompt,
@@ -462,7 +500,7 @@ def start(
         )
         changed = _session_summary(store, start_sha)
         if changed and not store.agent_updated(before)[0] and name != "ollama":
-            # Safety net: the agent changed files but never updated HANDOFF.md.
+            # Safety net: the agent changed files but never updated the handoff notes.
             with store.handoff_path.open("a", encoding="utf-8") as fh:
                 fh.write(
                     f"\n## Last session ({name}, written by codebaton)\n"
@@ -485,7 +523,9 @@ def start(
                 f"{after.cap_percent:.0f}%).",
                 fg=typer.colors.YELLOW,
             )
-            if typer.confirm(f"Continue in {nxt}? It will pick up from HANDOFF.md.", default=True):
+            if typer.confirm(
+                f"Continue in {nxt}? It will pick up from {store.handoff_name}.", default=True
+            ):
                 audit.record("switch", from_provider=name, to_provider=nxt, percent=after.percent)
                 store.append_decision(
                     "codebaton",
@@ -499,7 +539,7 @@ def start(
                 fg=typer.colors.YELLOW,
             )
         break
-    typer.echo("Done. Progress is in HANDOFF.md and git log.")
+    typer.echo(f"Done. Progress is in {store.handoff_name} and git log.")
 
 
 @app.command()
@@ -696,9 +736,10 @@ def _pull_and_prepare(name: str, estimate: ModelEstimate, root: Path) -> None:
         raise typer.Exit(1)
     save_estimate(variant, estimate)
     save_estimate(name, estimate)
-    if (root / ROUTER_FILE).exists():
-        set_router_model(root / ROUTER_FILE, variant)
-        typer.echo(f"router.yaml now uses {variant} for Ollama.")
+    files = ProjectFiles(root)
+    if files.configured:
+        set_router_model(files.config, variant)
+        typer.echo(f"{files.rel(files.config)} now uses {variant} for Ollama.")
     typer.secho(
         f"\nInstalled. Try it with: codebaton use ollama   ({variant}: "
         f"{name} with a {estimate.context // 1024}K context, no extra disk)",
@@ -716,15 +757,21 @@ def help_(ctx: typer.Context) -> None:
 def init(repo: RepoOpt = None) -> None:
     """One-time setup of a project (codebaton also offers this on first use)."""
     root = _repo(repo)
+    files = ProjectFiles(root)
+    files.state.mkdir(parents=True, exist_ok=True)
     created = HandoffStore(root).init_files()
-    if not (root / ROUTER_FILE).exists():
-        (root / ROUTER_FILE).write_text(ROUTER_TEMPLATE, encoding="utf-8")
-        created.append(ROUTER_FILE)
-    if not (root / MODEL_ROUTING_FILE).exists():
+    if not files.config.exists():
+        files.config.write_text(ROUTER_TEMPLATE, encoding="utf-8")
+        created.append(files.rel(files.config))
+    if not files.model_routing.exists():
         routing = default_model_routing().model_dump(mode="json")
         models = discover_codex_models()
         routing["provider_tiers"]["codex"] = codex_tiers(models)
-        header = "# Model tier routing. Rule: when in doubt, go up a tier, never down.\n"
+        header = (
+            '# Model tiers for autopilot runs (`codebaton run "<task>"`) and --model.\n'
+            "# The task decides the tier; normal sessions use claude_model in config.yaml.\n"
+            "# Rule: when in doubt, go up a tier, never down.\n"
+        )
         if models:
             header += (
                 "# Codex models found for this account (from ~/.codex/models_cache.json):\n#   "
@@ -733,18 +780,12 @@ def init(repo: RepoOpt = None) -> None:
             )
         else:
             header += "# Codex models not found; empty model = Codex CLI default.\n"
-        (root / MODEL_ROUTING_FILE).write_text(
+        files.model_routing.write_text(
             header + yaml.safe_dump(routing, sort_keys=False), encoding="utf-8"
         )
-        created.append(MODEL_ROUTING_FILE)
-    gitignore = root / ".gitignore"
-    existing = gitignore.read_text(encoding="utf-8").splitlines() if gitignore.exists() else []
-    missing = [line for line in GITIGNORE_LINES if line not in existing]
-    if missing:
-        with gitignore.open("a", encoding="utf-8") as fh:
-            if existing and existing[-1].strip():
-                fh.write("\n")
-            fh.write("# codebaton\n" + "\n".join(missing) + "\n")
+        created.append(files.rel(files.model_routing))
+    if not files.legacy:
+        files.update_gitignore()
     typer.echo("Created: " + ", ".join(created) if created else "Everything already exists.")
 
 
@@ -764,7 +805,7 @@ def run(
     root = _repo(repo)
     config = _load(root)
     try:
-        routing = load_model_routing(root / MODEL_ROUTING_FILE)
+        routing = load_model_routing(ProjectFiles(root).model_routing)
         executor = make_executor(config.executor)
         adapters = {p.name: make_adapter(p, executor) for p in config.providers}
         budget = _budget(root, config)
@@ -805,6 +846,7 @@ def status(
     ] = False,
 ) -> None:
     """Usage of each agent vs its threshold, and which one would open next."""
+    _update_notice()
     root = _repo(repo)
     config = _load(root)
     if refresh:
@@ -825,6 +867,35 @@ def status(
 
 
 @app.command()
+def update(
+    version: Annotated[
+        str | None,
+        typer.Argument(help="A specific version, e.g. 0.2.0 (default: the latest)."),
+    ] = None,
+    dry_run: Annotated[
+        bool, typer.Option("--dry-run", help="Only print the command it would run.")
+    ] = False,
+) -> None:
+    """Update codebaton to the latest version (or install a specific one)."""
+    if version is not None and update_check.parse_version(version) is None:
+        typer.secho(f"Not a version number: {version} (expected e.g. 0.2.0)", fg="red", err=True)
+        raise typer.Exit(2)
+    current = update_check.installed_version() or "unknown"
+    if update_check.is_editable_install():
+        typer.echo(f"codebaton {current} runs from a source checkout; update it with `git pull`.")
+        raise typer.Exit(0)
+    argv = update_check.upgrade_argv(version)
+    typer.echo(f"codebaton {current} -> {version or 'latest'}: {shlex.join(argv)}")
+    if dry_run:
+        return
+    if shutil.which(argv[0]) is None and not Path(argv[0]).exists():
+        typer.secho(f"{argv[0]} not found; run the command above yourself.", fg="red", err=True)
+        raise typer.Exit(1)
+    code = subprocess.run(argv, check=False).returncode
+    raise typer.Exit(code)
+
+
+@app.command()
 def watch(
     interval: Annotated[
         int, typer.Option("--interval", "-n", min=2, help="Seconds between refreshes.")
@@ -837,8 +908,8 @@ def watch(
 ) -> None:
     """Live usage of every agent: bars, thresholds and when each window resets."""
     root = _repo(repo)
-    # Works in any folder: without router.yaml, the default thresholds are shown.
-    if (root / ROUTER_FILE).exists():
+    # Works in any folder: without a config, the default thresholds are shown.
+    if ProjectFiles(root).configured:
         config = _load(root)
     else:
         try:

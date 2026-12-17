@@ -44,7 +44,7 @@ codex        week   ░░░░░░░░░░│░░░░░░░░░
   codebaton adds a status line and hooks for that session only and never touches your own
   settings.
 - **Real usage numbers.** These are the same percentages `/usage` shows, not token guesses.
-- **Hand-over without a lost thread.** `HANDOFF.md` and `AGENTS.md` carry the goal and
+- **Hand-over without a lost thread.** Shared handoff notes (and your `AGENTS.md`) carry the goal and
   progress between agents. A git checkpoint is saved after every reply.
 - **Local fallback.** An optional free [Ollama](https://ollama.com) model runs on your
   machine, with a memory check before anything is installed or loaded.
@@ -63,7 +63,7 @@ Plenty of tools touch this problem. Each covers one part of it:
 | Warns *before* the limit, in the session | – | – | – | ✅ status line |
 | Offers the next agent at your threshold | – | – | – | ✅ |
 | Runs the official CLIs, no proxy, no API keys | ❌ traffic goes through a proxy | ✅ | ✅ | ✅ |
-| Next agent continues the task | ✅ same session, other model | – | ✅ converts the transcript | ✅ HANDOFF.md + git |
+| Next agent continues the task | ✅ same session, other model | – | ✅ converts the transcript | ✅ handoff notes + git |
 | Git checkpoint after every reply | – | – | – | ✅ only the agent's files |
 | Free local fallback (Ollama) | ✅ | – | – | ✅ with a memory check |
 | Organisation policy and usage reports | – | – | – | ✅ |
@@ -87,8 +87,8 @@ next milestones: quality gates, style contract, MCP server, light local harness.
 2. It reads each agent's usage and recommends the first one under its threshold.
 3. It opens that agent's **real CLI** in your terminal, with session-only hooks attached.
 4. After every reply, a hook saves a git checkpoint and checks usage. Near the threshold the
-   agent is asked to update `HANDOFF.md`; over it, you're offered the next agent, which
-   starts by reading that file.
+   agent is asked to update `.codebaton/handoff.md`; over it, you're offered the next
+   agent, which starts by reading that file.
 
 More detail: [docs/architecture.md](https://github.com/aaajjjj/codebaton/blob/main/docs/architecture.md). Design decisions:
 [docs/decisions.md](https://github.com/aaajjjj/codebaton/blob/main/docs/decisions.md).
@@ -131,7 +131,10 @@ Choose (Enter = recommended):
 
 Press Enter and you're in the real Claude Code. Work as usual. When you `/exit` above the
 threshold, codebaton asks **"Continue in codex?"**, and Codex starts by reading
-`HANDOFF.md`.
+`.codebaton/handoff.md`.
+
+Give the task up front and it becomes the agent's first message:
+`codebaton use claude "fix the login bug"`.
 
 ## Everyday commands
 
@@ -146,6 +149,7 @@ threshold, codebaton asks **"Continue in codex?"**, and Codex starts by reading
 | `codebaton install-model` | Pick and install a local model: shows its size and the memory it needs, then asks first |
 | `codebaton use ollama --chat` | Local model as a plain chat: answers in seconds, can't edit files |
 | `codebaton run "<task>"` | One task, unattended (scripts, overnight), with model tiers and automatic failover |
+| `codebaton update [VERSION]` | Update to the latest release, or install a specific version (`--dry-run` to only print the command) |
 | `codebaton help` | Everyday commands with examples |
 
 Options: `--model haiku|sonnet|opus` starts on a tier (Codex uses its matching model);
@@ -158,28 +162,36 @@ usual.
 |---|---|---|
 | Live usage | status line: `baton · Claude · 5h 31% · wk 18% / 50% · next: Codex` | Codex's own `/status` |
 | After every reply | git checkpoint if files changed | git checkpoint if files changed |
-| Near the threshold | Claude is asked once to update `HANDOFF.md` | desktop notification |
-| Over the threshold | "Type /exit to continue in Codex" | desktop notification |
+| Near the threshold | status line turns yellow; Claude is asked once to update the handoff notes | desktop notification |
+| Over the threshold | status line `… / 50% · ⚠ /exit → Codex` in red, plus a message in the chat | desktop notification |
+| Not a git repo | status line ends with `· no checkpoints` | warning at start |
+
+Changing a threshold in the config applies to an open session from the next reply.
 
 ## Configuration
 
-The first run creates these files in your project:
+codebaton keeps everything it owns in one folder, so it never clashes with your project's
+own files:
 
-| File | Purpose | Commit it? |
+| File | Purpose | Committed? |
 |---|---|---|
-| `router.yaml` | agent order, thresholds, permissions | no (added to `.gitignore`) |
-| `model_routing.yaml` | which tasks go to haiku / sonnet / opus tiers | yes |
-| `AGENTS.md` | project goal and conventions for every agent | yes |
-| `HANDOFF.md` | current state: goal, done, next, open questions | yes |
-| `decisions.log` | one line per decision | yes |
+| `.codebaton/config.yaml` | agent order, thresholds, model, permissions | no (gitignored) |
+| `.codebaton/model_routing.yaml` | task → haiku / sonnet / opus tiers, for `codebaton run` | no |
+| `.codebaton/handoff.md` | current state: goal, done, next, open questions | yes |
+| `.codebaton/decisions.log` | one line per decision | yes |
+
+Your project's own `AGENTS.md` (or `CLAUDE.md`) is read and followed, never created or
+changed. Projects set up with codebaton 0.1 (files in the top folder) keep working, and
+codebaton offers once to move the files.
 
 ```yaml
-# router.yaml
+# .codebaton/config.yaml
 providers:              # preference order: the first one under its threshold wins
   - name: claude_code
-    cap_percent: 50     # above 50% used (as /usage shows it), move to the next agent
+    cap_percent: 50     # % used (as /usage shows it) at which codebaton hands over
   - name: codex
     cap_percent: 50
+claude_model: opusplan  # Opus while planning, Sonnet while coding; or sonnet, opus, default
 profile: per_session    # overnight | per_session | strict
 warn_margin_percent: 5  # this close to a threshold, ask the agent for a full handoff
 git_checkpoint: true    # commit a checkpoint after every agent reply
@@ -191,7 +203,14 @@ ollama:
   mode: agent           # agent (edits code via Codex) | chat (fast, no edits)
 ```
 
-The full reference is [examples/router.example.yaml](https://github.com/aaajjjj/codebaton/blob/main/examples/router.example.yaml).
+The full reference is [examples/config.example.yaml](https://github.com/aaajjjj/codebaton/blob/main/examples/config.example.yaml).
+
+**Which model?** Normal sessions open Claude Code on `claude_model`. The default,
+`opusplan`, is Claude Code's own alias: Opus while you plan (Shift+Tab), Sonnet while it
+writes code, so your limit lasts longer. `/model` inside the session still switches any
+time. Claude Code and Codex have no "auto" mode that picks a model per request, so the
+task-based tiers in `model_routing.yaml` are used only by autopilot (`codebaton run`),
+where the task is known before the agent starts.
 
 **How usage is measured.** Claude reports its 5-hour and weekly usage with every reply.
 Codex writes the same figures to its local session logs. The higher of the two windows
@@ -252,7 +271,7 @@ exit.
 
 ## Safety and privacy
 
-- **Credentials:** never read or stored. `router.yaml` refuses keys that look like secrets.
+- **Credentials:** never read or stored. The config refuses keys that look like secrets.
 - **Commits:** a checkpoint commits only the files created or changed during the agent's
   turn. Work you already had uncommitted, or staged, when the session opened is left alone,
   unless the agent edits that same file. Checkpoint commits are named
@@ -262,7 +281,19 @@ exit.
 - **Permissions:** in interactive sessions each CLI keeps its own permission prompts. The
   `allow_*` switches mainly affect unattended `codebaton run`, and they're off by
   default.
-- **Outside git:** codebaton warns before setting up a folder that isn't a git repository.
+- **Outside git:** codebaton warns before setting up a folder that isn't a git repository,
+  and on every start after that, since no checkpoints can be saved there.
+- **Update check:** once a day, `codebaton` and `codebaton status` ask PyPI for the latest
+  version (an anonymous request; nothing about you or your project is sent). If there's a
+  newer release you'll see, like pip:
+  ```text
+  A new release of codebaton is available: 0.1.0 → 0.2.0
+  What's new: https://github.com/aaajjjj/codebaton/releases/tag/v0.2.0
+  To update, run: codebaton update   (or: pipx upgrade codebaton)
+  ```
+  `codebaton update` runs the right command for how you installed it (pipx, uv or pip);
+  `codebaton update 0.1.0` installs a specific version and `--dry-run` only prints it. Set
+  `CODEBATON_NO_UPDATE_CHECK=1` to turn it off; it is also off in CI and for source installs.
 
 Report vulnerabilities privately: see [SECURITY.md](https://github.com/aaajjjj/codebaton/blob/main/SECURITY.md).
 

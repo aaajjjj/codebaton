@@ -21,5 +21,6 @@ private PDF kept locally in `docs/design/` (gitignored, never commit it).
 - Commit messages and PR titles use Conventional Commits (`feat:`, `fix:`, `docs:`, ...);
   releases and CHANGELOG.md are generated from them (docs/releasing.md). Never bump
   versions or edit released CHANGELOG sections by hand.
-- After work that changes files, update HANDOFF.md and append one line to decisions.log.
+- After work that changes files, update .codebaton/handoff.md and append one line to
+  .codebaton/decisions.log.
   Plain questions need no update.

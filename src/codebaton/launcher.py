@@ -30,17 +30,29 @@ from pathlib import Path
 
 from codebaton.config import RouterConfig
 from codebaton.core.budget import ProviderUsage
+from codebaton.core.paths import ProjectFiles
 
 INTERACTIVE_BINARIES = {"claude_code": "claude", "codex": "codex"}
 
-CLAUDE_CONVENTIONS = (
-    "This repository uses shared notes for a multi-agent workflow (managed by codebaton): "
-    "AGENTS.md holds the goal and conventions, HANDOFF.md the current state (Goal, Done, Next, "
-    "Open questions). Read them before substantial work. After work that changes files, update "
-    "HANDOFF.md's Done/Next in a line or two and keep the file short (under ~60 lines; move "
-    "old detail to decisions.log); plain questions need no update. Do not make git "
-    "commits yourself: codebaton saves a checkpoint after every reply."
-)
+
+def conventions(repo: Path) -> str:
+    """Instructions added to every interactive session (Claude system prompt, Codex
+    developer instructions), so codebaton never has to write into the project's AGENTS.md."""
+    files = ProjectFiles(repo)
+    handoff, decisions = files.rel(files.handoff), files.rel(files.decisions)
+    agents = (
+        "The project's own instructions are in AGENTS.md; follow them. "
+        if files.agents.exists()
+        else ""
+    )
+    return (
+        "This repository uses shared notes for a multi-agent workflow (managed by codebaton). "
+        f"{agents}{handoff} holds the current state (Goal, Done, Next, Open questions). Read it "
+        f"before substantial work. After work that changes files, update {handoff}'s Done/Next "
+        f"in a line or two and keep it short (under ~60 lines; move old detail to "
+        f"{decisions}); plain questions need no update. Do not make git commits yourself: "
+        "codebaton saves a checkpoint after every reply."
+    )
 
 
 @dataclass(frozen=True)
@@ -135,7 +147,7 @@ def next_agent(
     current: str,
     which: Callable[[str], str | None] | None = None,
 ) -> str | None:
-    """First other installed agent under its threshold, in router.yaml order."""
+    """First other installed agent under its threshold, in config order."""
     which = which or shutil.which
     for u in usages:
         if u.name == current or not u.under_cap:
@@ -145,12 +157,14 @@ def next_agent(
     return None
 
 
-def session_prompt(task: str | None, takeover_from: str | None) -> str:
+def session_prompt(
+    task: str | None, takeover_from: str | None, handoff: str = ".codebaton/handoff.md"
+) -> str:
     """First message for a session. Empty for a fresh start, so the CLI opens instantly."""
     if takeover_from:
         text = (
             f"You are taking over this project from {takeover_from}, which reached its usage "
-            "threshold. Read HANDOFF.md (and AGENTS.md if present) and continue where it left "
+            f"threshold. Read {handoff} (and AGENTS.md if present) and continue where it left "
             "off. Start with a two-line summary of where things stand."
         )
         return f"{text} Then: {task}" if task else text
@@ -197,7 +211,7 @@ def launch_argv(
             "--settings",
             json.dumps(claude_settings(repo, python)),
             "--append-system-prompt",
-            CLAUDE_CONVENTIONS,
+            conventions(repo),
         ]
         if model:
             argv += ["--model", model]
@@ -212,6 +226,8 @@ def launch_argv(
             argv += ["-c", f'model_reasoning_effort="{reasoning_effort}"']
         notify = [python, "-m", "codebaton.hooks", "codex-notify", str(repo)]
         argv += ["-c", f"notify={json.dumps(notify)}"]  # a JSON string list is valid TOML
+        # Verified with codex-cli 0.174: developer_instructions reach the model.
+        argv += ["-c", f"developer_instructions={json.dumps(conventions(repo))}"]
         return [*argv, prompt] if prompt else argv
     if key == "ollama":
         chosen = (config.ollama.model if config.ollama else None) or (
