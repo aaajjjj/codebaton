@@ -55,24 +55,34 @@ codex        week   ░░░░░░░░░░│░░░░░░░░░
 
 ## How it's different
 
-Plenty of tools touch this problem. Each covers one part of it:
+You're not the only one with this problem. Several tools cover parts of it:
 
-| | Model proxies / routers<br><sub>e.g. claude-code-router</sub> | Usage monitors<br><sub>e.g. Claude-Code-Usage-Monitor</sub> | Session converters<br><sub>e.g. baton</sub> | **codebaton** |
-|---|:---:|:---:|:---:|:---:|
-| Live usage of Claude Code **and** Codex | – | Claude only | – | ✅ |
-| Warns *before* the limit, in the session | – | – | – | ✅ status line |
-| Offers the next agent at your threshold | – | – | – | ✅ |
-| Runs the official CLIs, no proxy, no API keys | ❌ traffic goes through a proxy | ✅ | ✅ | ✅ |
-| Next agent continues the task | ✅ same session, other model | – | ✅ converts the transcript | ✅ handoff notes + git |
-| Git checkpoint after every reply | – | – | – | ✅ only the agent's files |
-| Free local fallback (Ollama) | ✅ | – | – | ✅ with a memory check |
-| Organisation policy and usage reports | – | – | – | ✅ |
-| Agents supported | many models | 1 | 9 | 2 + local |
+- **Model proxies and routers** (e.g. claude-code-router) send traffic to other models
+  through a proxy.
+- **Usage monitors** (e.g. Claude-Code-Usage-Monitor) show how much you've used.
+- **Hand-over tools** (e.g. baton, agentswap, agent-relay-tool, relay-baton, tasuki) carry
+  a session or a summary from one agent to the next. Some switch automatically when a
+  limit is hit.
 
-In short, codebaton is the **traffic controller**: it knows when you're about to run out and
-moves you to the next agent with your work saved. It doesn't replace the agents or route
-their traffic. A session converter like baton is complementary, and using it at hand-over is
-on the roadmap.
+codebaton's angle is to put the pieces together around the official CLIs you already use:
+
+| | codebaton |
+|---|---|
+| Live usage of Claude Code **and** Codex (5-hour and weekly) | ✅ the same numbers `/usage` shows |
+| Your own threshold, shown while you work | ✅ status line turns yellow, then red |
+| Opens the agent that still has room | ✅ |
+| Runs the official CLIs: no proxy, no API keys | ✅ |
+| Next agent continues the task | ✅ handoff notes + git history |
+| Git checkpoint after every reply | ✅ only the agent's files |
+| Free local fallback (Ollama) | ✅ with a memory check |
+| Organisation policy and usage reports | ✅ |
+| Agents supported | Claude Code, Codex, local Ollama |
+
+**What it doesn't do (yet):** the switch isn't automatic mid-conversation. When you pass
+your threshold, codebaton asks the agent to update the handoff notes and tells you to
+`/exit`; it then opens the next agent, which starts by reading those notes. It carries a
+summary, not the full chat history. If you want the full transcript too, a session
+converter like baton works alongside it.
 
 > Status: **alpha** (0.x). Tested on macOS with Claude Code and Codex CLI. Linux should work;
 > Windows is untested.
