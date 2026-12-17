@@ -20,7 +20,11 @@ permissions: {}
 
 jobs:
   review:
-    if: github.event_name == 'pull_request' && !github.event.pull_request.draft
+    # Bot PRs (release, Dependabot) are skipped: the action refuses bot actors and there is
+    # nothing to review in a version bump.
+    if: >-
+      github.event_name == 'pull_request' && !github.event.pull_request.draft &&
+      github.event.pull_request.user.type != 'Bot'
     runs-on: ubuntu-latest
     permissions:
       contents: read

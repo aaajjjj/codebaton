@@ -27,9 +27,12 @@ work going when an agent nears its threshold. Personal use first; open source / 
 - Renamed to codebaton (D-045); `watch`, `report`, organisation policy, Claude PR reviews
   (D-046..D-048).
 
+- 0.2 committed and pushed (2026-12-17); CI fixed for bot PRs and CodeQL version skew;
+  README comparison now names other hand-over tools and says the switch needs `/exit`.
+
 ## Next
-- Owner: try 0.2 in ~/Projects/ai_fundamental_learning (accept the move into .codebaton/,
-  run `git init` there), then merge the Release PR.
+- Owner: merge Release PR #3 (0.2.0) and the passing Dependabot PRs; then
+  `venv/bin/pip install --upgrade codebaton` in ai_fundamental_learning.
 - Ideas, not scheduled: use Kaseban/baton at hand-over; Gemini CLI provider; desktop
   notification at 80%; `codebaton doctor`; menu-bar widget; milestone 2 (quality gates).
 
