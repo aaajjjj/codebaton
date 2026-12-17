@@ -1,5 +1,28 @@
 # Changelog
 
+## [0.2.0](https://github.com/aaajjjj/codebaton/compare/v0.1.0...v0.2.0) (2026-12-17)
+
+
+### Features
+
+* .codebaton/ folder, opusplan default, live thresholds and update notice ([f396d5a](https://github.com/aaajjjj/codebaton/commit/f396d5a56e377ee363b71853e4e6ff2fd563bd75))
+
+
+### Bug Fixes
+
+* **cli:** keep the command list in --help on separate lines ([0c1987b](https://github.com/aaajjjj/codebaton/commit/0c1987bcb50cad9ae062ba3e40d3306d858a8395))
+* **policy:** machine-wide policy always applies; CODEBATON_POLICY only tightens ([468816a](https://github.com/aaajjjj/codebaton/commit/468816ab986367f2b0c331084fce7d48d06c7985))
+
+
+### Documentation
+
+* animated terminal demo in the README ([aef43c2](https://github.com/aaajjjj/codebaton/commit/aef43c2d71032c901052baf8a0e799a1469af9b1))
+* honest comparison with other hand-over tools ([4fe6121](https://github.com/aaajjjj/codebaton/commit/4fe61212aa27b9ea91953fa9f54695465e7cec88))
+* note baton integration idea and positioning ([2ef2a3c](https://github.com/aaajjjj/codebaton/commit/2ef2a3cd890e1c3865140161bca72ee6b6c03a56))
+* record approval of octopus visual refresh ([4d55cbe](https://github.com/aaajjjj/codebaton/commit/4d55cbe45b8e6bbf36fe524bf24d7a4cdd6421b0))
+* record paused state in HANDOFF ([46c83c9](https://github.com/aaajjjj/codebaton/commit/46c83c998c0f4e2f3a62bf51a4e70d03c49dbb6e))
+* typed demo of every major command, comparison table, honest team section ([d300701](https://github.com/aaajjjj/codebaton/commit/d3007015265b88921442115ff83c2c2355befa56))
+
 ## 0.1.0 (2026-12-05)
 
 
