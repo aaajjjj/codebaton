@@ -1,9 +1,11 @@
+# Kept quiet on purpose: at most one PR per ecosystem per month, with every update in it.
+# Security fixes are separate (Dependabot security updates) and still arrive right away.
 version: 2
 updates:
   - package-ecosystem: uv
     directory: /
     schedule:
-      interval: weekly
+      interval: monthly
     commit-message:
       prefix: "chore(deps)"
     groups:
@@ -12,17 +14,20 @@ updates:
   - package-ecosystem: github-actions
     directory: /
     schedule:
-      interval: weekly
+      interval: monthly
     commit-message:
       prefix: "ci"
     groups:
-      # init, analyze and upload-sarif must move together, or CodeQL fails with
-      # "Loaded a configuration file for version X, but running version Y".
-      codeql:
-        patterns: ["github/codeql-action*"]
+      # One PR for all actions. This also keeps CodeQL's init, analyze and upload-sarif on
+      # the same version, which CodeQL requires.
+      actions:
+        patterns: ["*"]
   - package-ecosystem: pre-commit
     directory: /
     schedule:
       interval: monthly
     commit-message:
       prefix: "chore(deps)"
+    groups:
+      pre-commit:
+        patterns: ["*"]
