@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import contextlib
 import shlex
 import shutil
 import subprocess
+import sys
 import time
 from pathlib import Path
 from typing import Annotated
@@ -147,15 +149,6 @@ def _repo(repo: Path | None) -> Path:
         return repo.resolve()
     cwd = Path.cwd().resolve()
     return _git_root(cwd) or cwd
-
-
-def _update_notice() -> None:
-    """pip-style "new release available" lines (at most one PyPI check a day)."""
-    lines = update_check.check()
-    for line in lines:
-        typer.secho(line, fg=typer.colors.YELLOW, err=True)
-    if lines:
-        typer.echo(err=True)
 
 
 def _ensure_setup(repo: Path) -> None:
@@ -335,7 +328,6 @@ def start(
 ) -> None:
     """Show usage and open the recommended agent's real CLI (the default command)."""
     root = _repo(repo)
-    _update_notice()
     _ensure_setup(root)
     config = _load(root)
     if config.git_checkpoint and not (root / ".git").exists():
@@ -846,7 +838,6 @@ def status(
     ] = False,
 ) -> None:
     """Usage of each agent vs its threshold, and which one would open next."""
-    _update_notice()
     root = _repo(repo)
     config = _load(root)
     if refresh:
@@ -982,8 +973,41 @@ def _refresh_claude_usage(root: Path, config: RouterConfig) -> None:
             )
 
 
+# No lookup for these: `update` itself, and quick informational commands.
+NO_UPDATE_COMMANDS = {"update", "help"}
+NO_UPDATE_FLAGS = {"--help", "-h", "--version", "-V"}
+
+
+def _wants_update_notice(argv: list[str]) -> bool:
+    """Decided before the command runs: only in a terminal, and never for `update`, `help`,
+    `--help` or `--version`. The command is the first argument that isn't an option, so
+    options before it are handled and a task text like "help" later on doesn't count."""
+    if not sys.stderr.isatty():
+        return False
+    args = argv[1:]
+    command = next((a for a in args if not a.startswith("-")), None)
+    return command not in NO_UPDATE_COMMANDS and not NO_UPDATE_FLAGS.intersection(args)
+
+
+def _print_update_notice(lines: list[str]) -> None:
+    if lines:
+        typer.echo(err=True)
+    for line in lines:
+        typer.secho(line, fg=typer.colors.YELLOW, err=True)
+
+
 def main() -> None:
-    app()
+    """Run the CLI; like gh, end a successful command with the update notice if any."""
+    check = update_check.BackgroundCheck() if _wants_update_notice(sys.argv) else None
+    try:
+        app()
+    except SystemExit as done:
+        # Only after a successful finish: not after Ctrl+C or errors.
+        if check is not None and done.code in (None, 0):
+            # The notice must never change how a command ends.
+            with contextlib.suppress(Exception):
+                _print_update_notice(check.lines())
+        raise
 
 
 if __name__ == "__main__":
