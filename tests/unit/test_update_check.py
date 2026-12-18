@@ -137,8 +137,6 @@ def _run_main(
                 return lines()  # type: ignore[no-any-return]
             return ["A new release of codebaton is available"]
 
-    home = Path(cli.__file__).parent  # any existing folder; nothing is written
-    monkeypatch.setenv("CODEBATON_HOME", str(home / "__no_such_dir__"))
     monkeypatch.setattr(cli.sys.stderr, "isatty", lambda: True)
     monkeypatch.setattr(update_check, "BackgroundCheck", Done)
     monkeypatch.setattr(cli.sys, "argv", ["codebaton", *argv])
@@ -151,7 +149,7 @@ def _run_main(
 def test_main_prints_notice_after_success(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    code, err = _run_main(monkeypatch, capsys, ["report", "--since", "1d"])
+    code, err = _run_main(monkeypatch, capsys, ["report", "--since", "1d", "--json"])
     assert code in (None, 0)
     assert "A new release of codebaton is available" in err.rstrip().splitlines()[-1]
 
@@ -165,7 +163,7 @@ def test_main_skips_notice_after_errors(
     def broken() -> list[str]:
         raise RuntimeError("boom")
 
-    code, err = _run_main(monkeypatch, capsys, ["report", "--since", "1d"], lines=broken)
+    code, err = _run_main(monkeypatch, capsys, ["report", "--since", "1d", "--json"], lines=broken)
     assert code in (None, 0) and "boom" not in err
 
 
