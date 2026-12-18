@@ -122,6 +122,7 @@ def _run_main(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
     argv: list[str],
+    home: Path,
     lines: object = None,
 ) -> tuple[object, str]:
     from codebaton import cli
@@ -137,6 +138,8 @@ def _run_main(
                 return lines()  # type: ignore[no-any-return]
             return ["A new release of codebaton is available"]
 
+    monkeypatch.setenv("CODEBATON_HOME", str(home))
+    monkeypatch.chdir(home)
     monkeypatch.setattr(cli.sys.stderr, "isatty", lambda: True)
     monkeypatch.setattr(update_check, "BackgroundCheck", Done)
     monkeypatch.setattr(cli.sys, "argv", ["codebaton", *argv])
@@ -149,9 +152,7 @@ def _run_main(
 def test_main_prints_notice_after_success(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    code, err = _run_main(
-        monkeypatch, capsys, ["report", "--since", "1d", "--json", "--repo", str(tmp_path)]
-    )
+    code, err = _run_main(monkeypatch, capsys, ["report", "--since", "1d", "--json"], tmp_path)
     assert code in (None, 0)
     assert "A new release of codebaton is available" in err.rstrip().splitlines()[-1]
 
@@ -159,32 +160,32 @@ def test_main_prints_notice_after_success(
 def test_main_skips_notice_after_errors(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    code, err = _run_main(monkeypatch, capsys, ["no-such-command"])
+    code, err = _run_main(monkeypatch, capsys, ["no-such-command"], tmp_path)
     assert code == 2 and "new release" not in err  # the exit code still propagates
 
     def broken() -> list[str]:
         raise RuntimeError("boom")
 
     code, err = _run_main(
-        monkeypatch,
-        capsys,
-        ["report", "--since", "1d", "--json", "--repo", str(tmp_path)],
-        lines=broken,
+        monkeypatch, capsys, ["report", "--since", "1d", "--json"], tmp_path, lines=broken
     )
     assert code in (None, 0) and "boom" not in err
 
 
 def test_no_lookup_for_update_help_and_version(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    for argv in (["--version"], ["--help"], ["help"]):
-        code, err = _run_main(monkeypatch, capsys, argv)
+    for argv in (["--version"], ["--help"], ["help"], ["status", "--help"]):
+        code, err = _run_main(monkeypatch, capsys, argv, tmp_path)
         assert code in (None, 0) and err.endswith("<no lookup>"), argv
     from codebaton import cli
 
     monkeypatch.setattr(cli.sys.stderr, "isatty", lambda: True)
     assert not cli._wants_update_notice(["codebaton", "update"])
+    assert not cli._wants_update_notice(["codebaton", "--some-option", "update", "0.2.0"])
+    assert not cli._wants_update_notice(["codebaton", "report", "-h"])
     assert cli._wants_update_notice(["codebaton", "status"])
+    assert cli._wants_update_notice(["codebaton", "use", "claude", "help"])  # task text
     monkeypatch.setattr(cli.sys.stderr, "isatty", lambda: False)
     assert not cli._wants_update_notice(["codebaton", "status"])
 
@@ -202,4 +203,40 @@ def test_attempt_is_cached_even_if_lookup_never_finishes(
     calls: list[int] = []
     assert latest_version(now=1000.0 + 60, fetch=lambda: calls.append(1) or "0.2.0") is None
     assert calls == []  # no new request within the day
+    assert not list(tmp_path.glob("*.tmp"))
+
+
+def test_notice_skipped_when_the_command_exits_non_zero(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Like an agent session that exits 1: accepted in D-054, the next command shows it."""
+    from codebaton import cli
+
+    def agent_exits_1() -> None:
+        raise SystemExit(1)
+
+    monkeypatch.setattr(cli, "app", agent_exits_1)
+    code, err = _run_main(monkeypatch, capsys, ["use", "claude"], tmp_path)
+    assert code == 1 and "new release" not in err
+
+
+def test_failed_lookup_keeps_previous_answer(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("CODEBATON_HOME", str(tmp_path))
+    assert latest_version(now=1000.0, fetch=lambda: "0.2.0") == "0.2.0"
+    day_later = 1000.0 + 25 * 3600
+    assert latest_version(now=day_later, fetch=lambda: None) == "0.2.0"  # offline
+
+
+def test_cache_write_failure_leaves_no_temp_files(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("CODEBATON_HOME", str(tmp_path))
+
+    def refuse(*_: object) -> None:
+        raise OSError("disk full")
+
+    monkeypatch.setattr(update_check.os, "replace", refuse)
+    assert latest_version(now=1000.0, fetch=lambda: "0.2.0") == "0.2.0"  # still answers
     assert not list(tmp_path.glob("*.tmp"))

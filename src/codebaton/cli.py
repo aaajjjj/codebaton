@@ -974,12 +974,19 @@ def _refresh_claude_usage(root: Path, config: RouterConfig) -> None:
 
 
 # No lookup for these: `update` itself, and quick informational commands.
-NO_UPDATE_NOTICE = {"update", "help", "--help", "-h", "--version", "-V"}
+NO_UPDATE_COMMANDS = {"update", "help"}
+NO_UPDATE_FLAGS = {"--help", "-h", "--version", "-V"}
 
 
 def _wants_update_notice(argv: list[str]) -> bool:
-    """Decided before the command runs: only in a terminal, and not for NO_UPDATE_NOTICE."""
-    return sys.stderr.isatty() and not NO_UPDATE_NOTICE.intersection(argv[1:2])
+    """Decided before the command runs: only in a terminal, and never for `update`, `help`,
+    `--help` or `--version`. The command is the first argument that isn't an option, so
+    options before it are handled and a task text like "help" later on doesn't count."""
+    if not sys.stderr.isatty():
+        return False
+    args = argv[1:]
+    command = next((a for a in args if not a.startswith("-")), None)
+    return command not in NO_UPDATE_COMMANDS and not NO_UPDATE_FLAGS.intersection(args)
 
 
 def _print_update_notice(lines: list[str]) -> None:
