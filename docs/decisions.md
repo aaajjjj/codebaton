@@ -416,5 +416,8 @@ codebaton that silently shadowed the current one.
 notice can say one thing everywhere; source checkouts are told to `git pull` instead.
 The lookup runs in a background thread for any command in a terminal and the notice is
 printed when the command ends (after the agent session, for `codebaton`), as gh does; it
-waits at most 0.5 s more for a slow lookup and is skipped for `codebaton update` and when
-output is not a terminal.
+waits at most 0.5 s more for a slow lookup. It is only shown after a successful finish, so
+not after Ctrl+C or an error, nor when the agent itself exits non-zero (accepted: the next
+command shows it). No lookup at all for `update`, `help`, `--help`, `--version`, or when
+output is not a terminal. Cache writes are atomic and the attempt is recorded before the
+lookup, so a command that ends first doesn't make every later command retry.

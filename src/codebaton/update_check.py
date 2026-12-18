@@ -91,7 +91,7 @@ def _write_cache(path: Path, checked_at: float, latest: str | None) -> None:
     """Atomic write (temp file + rename), so an interrupted write never leaves a broken file."""
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = path.with_suffix(".tmp")
+        tmp = path.with_name(f"{path.name}.{os.getpid()}.tmp")  # per process
         tmp.write_text(json.dumps({"checked_at": checked_at, "latest": latest}), encoding="utf-8")
         os.replace(tmp, path)
     except OSError:

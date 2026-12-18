@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import shlex
 import shutil
 import subprocess
@@ -867,8 +868,6 @@ def update(
     ] = False,
 ) -> None:
     """Update codebaton to the latest version (or install a specific one)."""
-    global _skip_update_notice
-    _skip_update_notice = True  # a "new release" line right after updating would confuse
     if version is not None and update_check.parse_version(version) is None:
         typer.secho(f"Not a version number: {version} (expected e.g. 0.2.0)", fg="red", err=True)
         raise typer.Exit(2)
@@ -974,12 +973,13 @@ def _refresh_claude_usage(root: Path, config: RouterConfig) -> None:
             )
 
 
-_skip_update_notice = False  # set by commands that must not end with the notice
+# No lookup for these: `update` itself, and quick informational commands.
+NO_UPDATE_NOTICE = {"update", "help", "--help", "-h", "--version", "-V"}
 
 
-def _wants_update_notice() -> bool:
-    """Checked before the command runs: only when a person is watching a terminal."""
-    return sys.stderr.isatty()
+def _wants_update_notice(argv: list[str]) -> bool:
+    """Decided before the command runs: only in a terminal, and not for NO_UPDATE_NOTICE."""
+    return sys.stderr.isatty() and not NO_UPDATE_NOTICE.intersection(argv[1:2])
 
 
 def _print_update_notice(lines: list[str]) -> None:
@@ -991,13 +991,15 @@ def _print_update_notice(lines: list[str]) -> None:
 
 def main() -> None:
     """Run the CLI; like gh, end a successful command with the update notice if any."""
-    check = update_check.BackgroundCheck() if _wants_update_notice() else None
+    check = update_check.BackgroundCheck() if _wants_update_notice(sys.argv) else None
     try:
         app()
     except SystemExit as done:
-        # Only after a successful finish: not after Ctrl+C, errors or `codebaton update`.
-        if check is not None and done.code in (None, 0) and not _skip_update_notice:
-            _print_update_notice(check.lines())
+        # Only after a successful finish: not after Ctrl+C or errors.
+        if check is not None and done.code in (None, 0):
+            # The notice must never change how a command ends.
+            with contextlib.suppress(Exception):
+                _print_update_notice(check.lines())
         raise
 
 
