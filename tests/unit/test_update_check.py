@@ -202,7 +202,9 @@ def test_attempt_is_cached_even_if_lookup_never_finishes(
         latest_version(now=1000.0, fetch=interrupted)
     calls: list[int] = []
     assert latest_version(now=1000.0 + 60, fetch=lambda: calls.append(1) or "0.2.0") is None
-    assert calls == []  # no new request within the day
+    assert calls == []  # no new request within the hour
+    assert latest_version(now=1000.0 + 3700, fetch=lambda: calls.append(1) or "0.2.0") == "0.2.0"
+    assert calls == [1]  # retried after an hour, not a day
     assert not list(tmp_path.glob("*.tmp"))
 
 
@@ -240,3 +242,19 @@ def test_cache_write_failure_leaves_no_temp_files(
     monkeypatch.setattr(update_check.os, "replace", refuse)
     assert latest_version(now=1000.0, fetch=lambda: "0.2.0") == "0.2.0"  # still answers
     assert not list(tmp_path.glob("*.tmp"))
+
+
+def test_app_has_no_global_options_with_values() -> None:
+    """_wants_update_notice takes the first non-option argument as the command, which is
+    only right while every option before the command is a flag. Fails if one is added."""
+    from typer.main import get_command
+
+    from codebaton.cli import app
+
+    group = get_command(app)
+    valued = [
+        p.name
+        for p in group.params
+        if p.param_type_name == "option" and not getattr(p, "is_flag", False)
+    ]
+    assert valued == []

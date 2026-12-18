@@ -27,6 +27,7 @@ PYPI_URL = f"https://pypi.org/pypi/{PACKAGE}/json"
 RELEASES_URL = "https://github.com/aaajjjj/codebaton/releases/tag/v{version}"
 CACHE_FILE = "update_check.json"
 CHECK_EVERY = 24 * 3600  # seconds
+RETRY_AFTER = 3600  # an unfinished lookup (command ended first) is retried after an hour
 TIMEOUT = 1.5  # seconds; offline must not slow codebaton down noticeably
 DISABLE_ENV = "CODEBATON_NO_UPDATE_CHECK"
 
@@ -110,11 +111,12 @@ def latest_version(now: float | None = None, fetch: object = None) -> str | None
             return previous
     except (OSError, ValueError, KeyError, TypeError):
         pass
-    # Record the attempt first: if the command ends before PyPI answers (the lookup runs in
-    # a background thread), the next commands still wait a day instead of retrying each time.
+    # Record the attempt first, as fresh for only RETRY_AFTER: if the command ends before PyPI
+    # answers (the lookup runs in a background thread), later commands retry in an hour
+    # rather than on every run, and a slow network doesn't silence the notice for a day.
     # A failed lookup keeps the previous answer; notice() compares versions, so a stale one
     # can never suggest a downgrade.
-    _write_cache(path, now, previous)
+    _write_cache(path, now - CHECK_EVERY + RETRY_AFTER, previous)
     latest = fetch() if callable(fetch) else _fetch_latest()
     _write_cache(path, now, latest or previous)
     return latest or previous
