@@ -258,3 +258,18 @@ def test_app_has_no_global_options_with_values() -> None:
         if p.param_type_name == "option" and not getattr(p, "is_flag", False)
     ]
     assert valued == []
+
+
+def test_stale_temp_files_from_killed_writes_are_removed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import os
+
+    monkeypatch.setenv("CODEBATON_HOME", str(tmp_path))
+    old = tmp_path / "update_check.json.12345.tmp"  # a process killed between write and rename
+    fresh = tmp_path / "update_check.json.67890.tmp"  # another process writing right now
+    old.write_text("{}")
+    fresh.write_text("{}")
+    os.utime(old, (0, 0))
+    latest_version(now=1000.0, fetch=lambda: "0.2.0")
+    assert not old.exists() and fresh.exists()

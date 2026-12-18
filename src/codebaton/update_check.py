@@ -97,6 +97,18 @@ def _write_cache(path: Path, checked_at: float, latest: str | None) -> None:
         os.replace(tmp, path)
     except OSError:
         tmp.unlink(missing_ok=True)  # never leave per-process temp files behind
+    _remove_stale_temp_files(path)
+
+
+def _remove_stale_temp_files(path: Path, older_than: float = 60.0) -> None:
+    """Temp files left by a process that ended mid-write (the lookup thread is a daemon)."""
+    cutoff = time.time() - older_than
+    for leftover in path.parent.glob(f"{path.name}.*.tmp"):
+        try:
+            if leftover.stat().st_mtime < cutoff:
+                leftover.unlink()
+        except OSError:
+            pass
 
 
 def latest_version(now: float | None = None, fetch: object = None) -> str | None:
