@@ -5,6 +5,7 @@ from __future__ import annotations
 import shlex
 import shutil
 import subprocess
+import sys
 import time
 from pathlib import Path
 from typing import Annotated
@@ -147,15 +148,6 @@ def _repo(repo: Path | None) -> Path:
         return repo.resolve()
     cwd = Path.cwd().resolve()
     return _git_root(cwd) or cwd
-
-
-def _update_notice() -> None:
-    """pip-style "new release available" lines (at most one PyPI check a day)."""
-    lines = update_check.check()
-    for line in lines:
-        typer.secho(line, fg=typer.colors.YELLOW, err=True)
-    if lines:
-        typer.echo(err=True)
 
 
 def _ensure_setup(repo: Path) -> None:
@@ -335,7 +327,6 @@ def start(
 ) -> None:
     """Show usage and open the recommended agent's real CLI (the default command)."""
     root = _repo(repo)
-    _update_notice()
     _ensure_setup(root)
     config = _load(root)
     if config.git_checkpoint and not (root / ".git").exists():
@@ -846,7 +837,6 @@ def status(
     ] = False,
 ) -> None:
     """Usage of each agent vs its threshold, and which one would open next."""
-    _update_notice()
     root = _repo(repo)
     config = _load(root)
     if refresh:
@@ -982,8 +972,25 @@ def _refresh_claude_usage(root: Path, config: RouterConfig) -> None:
             )
 
 
+def _wants_update_notice(argv: list[str]) -> bool:
+    """Shown at the end of any command in a terminal, like gh; not for `update` itself."""
+    return sys.stderr.isatty() and "update" not in argv[1:2]
+
+
+def _print_update_notice(lines: list[str]) -> None:
+    if lines:
+        typer.echo(err=True)
+    for line in lines:
+        typer.secho(line, fg=typer.colors.YELLOW, err=True)
+
+
 def main() -> None:
-    app()
+    check = update_check.BackgroundCheck() if _wants_update_notice(sys.argv) else None
+    try:
+        app()
+    finally:
+        if check is not None:
+            _print_update_notice(check.lines())
 
 
 if __name__ == "__main__":

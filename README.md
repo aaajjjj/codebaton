@@ -293,13 +293,13 @@ exit.
   default.
 - **Outside git:** codebaton warns before setting up a folder that isn't a git repository,
   and on every start after that, since no checkpoints can be saved there.
-- **Update check:** once a day, `codebaton` and `codebaton status` ask PyPI for the latest
-  version (an anonymous request; nothing about you or your project is sent). If there's a
-  newer release you'll see, like pip:
+- **Update check:** like gh, codebaton asks PyPI for the latest version in the background
+  (at most once a day; an anonymous request, nothing about you or your project is sent) and,
+  if there's a newer release, prints this at the end of the command:
   ```text
   A new release of codebaton is available: 0.1.0 → 0.2.0
-  What's new: https://github.com/aaajjjj/codebaton/releases/tag/v0.2.0
   To update, run: codebaton update   (or: pipx upgrade codebaton)
+  What's new: https://github.com/aaajjjj/codebaton/releases/tag/v0.2.0
   ```
   `codebaton update` runs the right command for how you installed it (pipx, uv or pip);
   `codebaton update 0.1.0` installs a specific version and `--dry-run` only prints it. Set

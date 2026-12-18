@@ -3,8 +3,9 @@
 At most once a day, codebaton asks PyPI for the latest version (a public, anonymous request:
 no project or usage data is sent) and caches the answer in ``~/.codebaton``. When a newer
 release exists it prints what changed and the exact upgrade command for how codebaton was
-installed. Every failure is silent, and it never runs for editable (source) installs, in CI,
-or when ``CODEBATON_NO_UPDATE_CHECK`` is set.
+installed. Like gh, the lookup runs in the background while the command works and the notice is
+printed at the end. Every failure is silent, and it never runs for editable (source)
+installs, in CI, or when ``CODEBATON_NO_UPDATE_CHECK`` is set.
 """
 
 from __future__ import annotations
@@ -13,6 +14,7 @@ import json
 import os
 import shlex
 import sys
+import threading
 import time
 import urllib.request
 from importlib import metadata
@@ -127,8 +129,8 @@ def notice(current: str | None, latest: str | None) -> list[str]:
         return []
     return [
         f"A new release of {PACKAGE} is available: {current} → {latest}",
-        f"What's new: {RELEASES_URL.format(version=latest)}",
         f"To update, run: {PACKAGE} update   (or: {upgrade_command()})",
+        f"What's new: {RELEASES_URL.format(version=latest)}",
     ]
 
 
@@ -137,3 +139,23 @@ def check() -> list[str]:
     if os.environ.get(DISABLE_ENV) or os.environ.get("CI") or is_editable_install():
         return []
     return notice(installed_version(), latest_version())
+
+
+class BackgroundCheck:
+    """Run ``check`` in a background thread; collect its lines when the command ends."""
+
+    def __init__(self) -> None:
+        self._lines: list[str] = []
+        self._thread = threading.Thread(target=self._run, name="codebaton-update", daemon=True)
+        self._thread.start()
+
+    def _run(self) -> None:
+        try:
+            self._lines = check()
+        except Exception:  # never let the notice break a command
+            self._lines = []
+
+    def lines(self, wait: float = 0.5) -> list[str]:
+        """Notice lines, waiting at most ``wait`` seconds more for a slow lookup."""
+        self._thread.join(wait)
+        return [] if self._thread.is_alive() else list(self._lines)

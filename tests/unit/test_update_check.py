@@ -20,8 +20,8 @@ def test_notice_only_when_newer(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(update_check.sys, "prefix", "/Users/me/.local/pipx/venvs/codebaton")
     lines = notice("0.1.0", "0.2.0")
     assert lines[0] == "A new release of codebaton is available: 0.1.0 → 0.2.0"
-    assert lines[1].endswith("/releases/tag/v0.2.0")
-    assert lines[2] == "To update, run: codebaton update   (or: pipx upgrade codebaton)"
+    assert lines[1] == "To update, run: codebaton update   (or: pipx upgrade codebaton)"
+    assert lines[2].endswith("/releases/tag/v0.2.0")
     assert notice("0.2.0", "0.2.0") == [] and notice("0.3.0", "0.2.0") == []
     assert notice("0.1.0", None) == [] and notice("0.1.0", "1.0.0b1") == []
 
@@ -97,3 +97,33 @@ def test_update_command(monkeypatch: pytest.MonkeyPatch) -> None:
     assert runner.invoke(app, ["update", "latest-ish"]).exit_code == 2
     monkeypatch.setattr(update_check, "is_editable_install", lambda: True)
     assert "git pull" in runner.invoke(app, ["update"]).output
+
+
+def test_background_check_returns_lines(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(update_check, "check", lambda: ["new release"])
+    assert update_check.BackgroundCheck().lines(wait=2) == ["new release"]
+
+
+def test_background_check_gives_up_when_slow(monkeypatch: pytest.MonkeyPatch) -> None:
+    import threading
+
+    release = threading.Event()
+
+    def slow() -> list[str]:
+        release.wait(5)
+        return ["too late"]
+
+    monkeypatch.setattr(update_check, "check", slow)
+    assert update_check.BackgroundCheck().lines(wait=0.05) == []
+    release.set()
+
+
+def test_notice_shown_after_commands_but_not_update(monkeypatch: pytest.MonkeyPatch) -> None:
+    from codebaton import cli
+
+    monkeypatch.setattr(cli.sys.stderr, "isatty", lambda: True)
+    assert cli._wants_update_notice(["codebaton", "status"])
+    assert cli._wants_update_notice(["codebaton"])
+    assert not cli._wants_update_notice(["codebaton", "update"])
+    monkeypatch.setattr(cli.sys.stderr, "isatty", lambda: False)
+    assert not cli._wants_update_notice(["codebaton", "status"])

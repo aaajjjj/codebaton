@@ -414,3 +414,7 @@ codebaton that silently shadowed the current one.
 `codebaton update [VERSION]` runs that same command (or pins a version with
 `pipx install --force` / `uv tool install --force` / `pip install codebaton==X`), so the
 notice can say one thing everywhere; source checkouts are told to `git pull` instead.
+The lookup runs in a background thread for any command in a terminal and the notice is
+printed when the command ends (after the agent session, for `codebaton`), as gh does; it
+waits at most 0.5 s more for a slow lookup and is skipped for `codebaton update` and when
+output is not a terminal.
