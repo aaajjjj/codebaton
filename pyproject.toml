@@ -1,6 +1,6 @@
 [project]
 name = "codebaton"
-version = "0.1.0"
+version = "0.2.0"
 description = "Keep coding when an AI agent hits its usage limit: opens the real Claude Code, Codex or a local Ollama model, shows usage against your threshold, and hands work over with shared notes and git checkpoints."
 readme = "README.md"
 license = "MIT"
