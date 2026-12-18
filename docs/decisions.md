@@ -420,4 +420,5 @@ waits at most 0.5 s more for a slow lookup. It is only shown after a successful 
 not after Ctrl+C or an error, nor when the agent itself exits non-zero (accepted: the next
 command shows it). No lookup at all for `update`, `help`, `--help`, `--version`, or when
 output is not a terminal. Cache writes are atomic and the attempt is recorded before the
-lookup (fresh for one hour until PyPI answers), so a command that ends first doesn't make every later command retry, and a slow network delays the notice by an hour, not a day.
+lookup (fresh for one hour until PyPI answers), so a command that ends first doesn't make
+every later command retry, and a slow network delays the notice by an hour, not a day.
