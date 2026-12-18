@@ -118,12 +118,54 @@ def test_background_check_gives_up_when_slow(monkeypatch: pytest.MonkeyPatch) ->
     release.set()
 
 
-def test_notice_shown_after_commands_but_not_update(monkeypatch: pytest.MonkeyPatch) -> None:
+def _run_main(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], argv: list[str]
+) -> tuple[object, str]:
     from codebaton import cli
 
-    monkeypatch.setattr(cli.sys.stderr, "isatty", lambda: True)
-    assert cli._wants_update_notice(["codebaton", "status"])
-    assert cli._wants_update_notice(["codebaton"])
-    assert not cli._wants_update_notice(["codebaton", "update"])
-    monkeypatch.setattr(cli.sys.stderr, "isatty", lambda: False)
-    assert not cli._wants_update_notice(["codebaton", "status"])
+    class Done:
+        def lines(self, wait: float = 0.5) -> list[str]:
+            return ["A new release of codebaton is available"]
+
+    monkeypatch.setattr(cli, "_wants_update_notice", lambda: True)
+    monkeypatch.setattr(cli, "_skip_update_notice", False)
+    monkeypatch.setattr(update_check, "BackgroundCheck", Done)
+    monkeypatch.setattr(cli.sys, "argv", ["codebaton", *argv])
+    with pytest.raises(SystemExit) as exit_info:
+        cli.main()
+    return exit_info.value.code, capsys.readouterr().err
+
+
+def test_main_prints_notice_after_success(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    code, err = _run_main(monkeypatch, capsys, ["--version"])
+    assert code in (None, 0)
+    assert err.rstrip().endswith("A new release of codebaton is available")
+
+
+def test_main_skips_notice_after_errors_and_update(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    code, err = _run_main(monkeypatch, capsys, ["no-such-command"])
+    assert code == 2 and "new release" not in err  # the exit code still propagates
+    monkeypatch.setattr(update_check, "installed_version", lambda: "0.1.0")
+    monkeypatch.setattr(update_check, "is_editable_install", lambda: True)
+    code, err = _run_main(monkeypatch, capsys, ["update"])
+    assert code in (None, 0) and "new release" not in err
+
+
+def test_attempt_is_cached_even_if_lookup_never_finishes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("CODEBATON_HOME", str(tmp_path))
+
+    def interrupted() -> str:
+        raise KeyboardInterrupt  # stands in for the process ending mid-lookup
+
+    with pytest.raises(KeyboardInterrupt):
+        latest_version(now=1000.0, fetch=interrupted)
+    calls: list[int] = []
+    assert latest_version(now=1000.0 + 60, fetch=lambda: calls.append(1) or "0.2.0") is None
+    assert calls == []  # no new request within the day
+    assert not (tmp_path / "update_check.tmp").exists()

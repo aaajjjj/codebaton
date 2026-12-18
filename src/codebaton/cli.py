@@ -867,6 +867,8 @@ def update(
     ] = False,
 ) -> None:
     """Update codebaton to the latest version (or install a specific one)."""
+    global _skip_update_notice
+    _skip_update_notice = True  # a "new release" line right after updating would confuse
     if version is not None and update_check.parse_version(version) is None:
         typer.secho(f"Not a version number: {version} (expected e.g. 0.2.0)", fg="red", err=True)
         raise typer.Exit(2)
@@ -972,9 +974,12 @@ def _refresh_claude_usage(root: Path, config: RouterConfig) -> None:
             )
 
 
-def _wants_update_notice(argv: list[str]) -> bool:
-    """Shown at the end of any command in a terminal, like gh; not for `update` itself."""
-    return sys.stderr.isatty() and "update" not in argv[1:2]
+_skip_update_notice = False  # set by commands that must not end with the notice
+
+
+def _wants_update_notice() -> bool:
+    """Checked before the command runs: only when a person is watching a terminal."""
+    return sys.stderr.isatty()
 
 
 def _print_update_notice(lines: list[str]) -> None:
@@ -985,12 +990,15 @@ def _print_update_notice(lines: list[str]) -> None:
 
 
 def main() -> None:
-    check = update_check.BackgroundCheck() if _wants_update_notice(sys.argv) else None
+    """Run the CLI; like gh, end a successful command with the update notice if any."""
+    check = update_check.BackgroundCheck() if _wants_update_notice() else None
     try:
         app()
-    finally:
-        if check is not None:
+    except SystemExit as done:
+        # Only after a successful finish: not after Ctrl+C, errors or `codebaton update`.
+        if check is not None and done.code in (None, 0) and not _skip_update_notice:
             _print_update_notice(check.lines())
+        raise
 
 
 if __name__ == "__main__":

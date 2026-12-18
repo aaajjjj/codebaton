@@ -87,23 +87,35 @@ def _cache_path() -> Path:
     return router_home() / CACHE_FILE
 
 
+def _write_cache(path: Path, checked_at: float, latest: str | None) -> None:
+    """Atomic write (temp file + rename), so an interrupted write never leaves a broken file."""
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_suffix(".tmp")
+        tmp.write_text(json.dumps({"checked_at": checked_at, "latest": latest}), encoding="utf-8")
+        os.replace(tmp, path)
+    except OSError:
+        pass
+
+
 def latest_version(now: float | None = None, fetch: object = None) -> str | None:
     """Latest version on PyPI, from the daily cache when it is fresh."""
     now = time.time() if now is None else now
     path = _cache_path()
+    previous: str | None = None
     try:
         cached = json.loads(path.read_text(encoding="utf-8"))
+        previous = str(cached["latest"]) if cached.get("latest") else None
         if now - float(cached["checked_at"]) < CHECK_EVERY:
-            return str(cached["latest"]) if cached.get("latest") else None
+            return previous
     except (OSError, ValueError, KeyError, TypeError):
         pass
+    # Record the attempt first: if the command ends before PyPI answers (the lookup runs in
+    # a background thread), the next commands still wait a day instead of retrying each time.
+    _write_cache(path, now, previous)
     latest = fetch() if callable(fetch) else _fetch_latest()
-    try:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps({"checked_at": now, "latest": latest}), encoding="utf-8")
-    except OSError:
-        pass
-    return latest
+    _write_cache(path, now, latest or previous)
+    return latest or previous
 
 
 def _fetch_latest() -> str | None:
