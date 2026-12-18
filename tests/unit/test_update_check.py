@@ -147,15 +147,17 @@ def _run_main(
 
 
 def test_main_prints_notice_after_success(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    code, err = _run_main(monkeypatch, capsys, ["report", "--since", "1d", "--json"])
+    code, err = _run_main(
+        monkeypatch, capsys, ["report", "--since", "1d", "--json", "--repo", str(tmp_path)]
+    )
     assert code in (None, 0)
     assert "A new release of codebaton is available" in err.rstrip().splitlines()[-1]
 
 
 def test_main_skips_notice_after_errors(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     code, err = _run_main(monkeypatch, capsys, ["no-such-command"])
     assert code == 2 and "new release" not in err  # the exit code still propagates
@@ -163,7 +165,12 @@ def test_main_skips_notice_after_errors(
     def broken() -> list[str]:
         raise RuntimeError("boom")
 
-    code, err = _run_main(monkeypatch, capsys, ["report", "--since", "1d", "--json"], lines=broken)
+    code, err = _run_main(
+        monkeypatch,
+        capsys,
+        ["report", "--since", "1d", "--json", "--repo", str(tmp_path)],
+        lines=broken,
+    )
     assert code in (None, 0) and "boom" not in err
 
 
