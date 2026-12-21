@@ -279,11 +279,12 @@ def statusline(repo: Path, raw: str, cache: UsageCache | None = None) -> str:
     week = windows.get("long")
     percent = max(w.percent for w in windows.values())
     parts = [f"codebaton · {label(state.agent)}"]
+    # Each window is shown against the threshold, so it's clear what 60% is compared with.
     if five:
-        parts.append(f"5h {five.percent:.0f}%")
+        parts.append(f"5h {five.percent:.0f}%/{state.cap:.0f}%")
     if week:
-        parts.append(f"wk {week.percent:.0f}%")
-    text = " · ".join(parts) + f" / {state.cap:.0f}%"
+        parts.append(f"wk {week.percent:.0f}%/{state.cap:.0f}%")
+    text = " · ".join(parts)
     # Short on purpose: the action must still fit in a narrow terminal. Claude Code renders
     # ANSI colours in the status line: red over the threshold, yellow near it.
     if percent >= state.cap:

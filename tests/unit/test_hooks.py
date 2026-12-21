@@ -64,14 +64,14 @@ def test_statusline_levels_and_cache(git_repo: Path) -> None:
     claude_session(git_repo)
     cache = UsageCache(git_repo / "cache.json")
     assert statusline(git_repo, status_json(31), cache) == (
-        "codebaton · Claude · 5h 31% · wk 19% / 50% · next: Codex"
+        "codebaton · Claude · 5h 31%/50% · wk 19%/50% · next: Codex"
     )
     assert statusline(git_repo, status_json(47), cache).endswith(
         f"{YELLOW}5h near threshold{RESET}"
     )
     # Usage first, then the action, kept short so it fits a narrow terminal.
     assert statusline(git_repo, status_json(52), cache) == (
-        f"codebaton · Claude · 5h 52% · wk 19% / 50% · {RED}⚠ 5h limit: /exit → Codex{RESET}"
+        f"codebaton · Claude · 5h 52%/50% · wk 19%/50% · {RED}⚠ 5h limit: /exit → Codex{RESET}"
     )
     saved = cache.load("claude_code")
     assert saved is not None and saved[1]["short"] == UsageWindow(52.0, FAR_FUTURE)
@@ -225,14 +225,14 @@ def test_threshold_edits_apply_to_an_open_session(git_repo: Path) -> None:
     claude_session(git_repo)
     cache = UsageCache(git_repo / "cache.json")
     assert statusline(git_repo, status_json(49, 10), cache).endswith(
-        f"/ 50% · {YELLOW}5h near threshold{RESET}"
+        f"wk 10%/50% · {YELLOW}5h near threshold{RESET}"
     )
     config.write_text(
         CONFIG.format(cap=48),
         "utf-8",
     )
     assert statusline(git_repo, status_json(49, 10), cache).endswith(
-        f"/ 48% · {RED}⚠ 5h limit: /exit → Codex{RESET}"
+        f"wk 10%/48% · {RED}⚠ 5h limit: /exit → Codex{RESET}"
     )
     state = load_session(git_repo)
     assert state is not None and state.cap == 48
