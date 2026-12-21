@@ -501,3 +501,16 @@ def test_start_gives_the_agent_its_own_session_and_cleans_up(
     assert not legacy.exists()  # this session wrote the fallback last, so it removed it
 
     assert SESSION_ENV not in os.environ
+
+
+def test_which_limit_names_the_window_from_the_note() -> None:
+    from codebaton.cli import _which_limit
+    from codebaton.core.budget import ProviderUsage
+
+    def usage(note: str) -> ProviderUsage:
+        return ProviderUsage("claude_code", 58, 50, "reported", note, False)
+
+    assert _which_limit(usage("week 31%, 5h 58%")) == " on the 5-hour limit"
+    assert _which_limit(usage("5h 20%, week 61%")) == " on the weekly limit"
+    assert _which_limit(usage("week 70%, 5h 58%")) == " on the weekly and 5-hour limits"
+    assert _which_limit(usage("manual fallback (no usage reported yet)")) == ""
