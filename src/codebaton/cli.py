@@ -9,7 +9,6 @@ import shutil
 import subprocess
 import sys
 import time
-from dataclasses import replace
 from pathlib import Path
 from typing import Annotated
 
@@ -38,9 +37,9 @@ from codebaton.core.router import Orchestrator, select_provider
 from codebaton.core.usage_cache import UsageCache
 from codebaton.discovery import codex_tiers, discover_codex_models
 from codebaton.hooks import (
-    LEGACY_SESSION,
     SESSION_ENV,
     SessionState,
+    claim_legacy_session,
     end_session,
     label,
     new_session_id,
@@ -314,7 +313,7 @@ def _save_session_state(root: Path, state: SessionState, session_id: str) -> Non
     don't receive CODEBATON_SESSION (there the last session opened wins, as before)."""
     save_session(root, state, session_id)
     with contextlib.suppress(OSError):  # the fallback must never stop a session opening
-        save_session(root, replace(state, owner=session_id), LEGACY_SESSION)
+        claim_legacy_session(root, state, session_id)
 
 
 def _head(repo: Path) -> str | None:
@@ -463,6 +462,7 @@ def start(
                 typer.secho(
                     "Could not start Ollama. Try: ollama serve", fg=typer.colors.RED, err=True
                 )
+                end_session(root, session_id)
                 raise typer.Exit(1)
             if via_codex:
                 typer.secho(

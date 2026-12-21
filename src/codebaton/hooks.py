@@ -52,6 +52,8 @@ from codebaton.plugins.usage.codex_logs import CodexLogsReader
 SESSION_FILE = "session.json"  # used only by sessions opened before per-session state
 SESSIONS_DIR = "sessions"
 LEGACY_SESSION = "legacy"  # pass as session_id to address the shared session.json explicitly
+LEGACY_OWNER_FILE = "session.owner"  # which session wrote session.json last (kept out of it,
+# so sessions opened by older versions can still load that file)
 SESSION_ENV = "CODEBATON_SESSION"
 _SESSION_ID = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 RED, YELLOW, RESET = "\033[1;31m", "\033[33m", "\033[0m"
@@ -78,7 +80,6 @@ class SessionState:
     warned: bool = False  # handoff already requested this session
     over_notified: bool = False  # "over threshold" already announced (Codex)
     config_mtime: float | None = None  # settings file version the threshold was read from
-    owner: str | None = None  # session id that wrote the shared fallback file (None: older)
 
 
 def label(name: str | None) -> str:
@@ -119,8 +120,9 @@ def save_session(repo: Path, state: SessionState, session_id: str | None = None)
 def load_session(repo: Path, session_id: str | None = None) -> SessionState | None:
     try:
         data = json.loads(session_path(repo, session_id).read_text(encoding="utf-8"))
-        state = SessionState(**data)
-    except (OSError, ValueError, TypeError):
+        known = SessionState.__dataclass_fields__
+        state = SessionState(**{k: v for k, v in data.items() if k in known})  # newer keys ok
+    except (OSError, ValueError, TypeError, AttributeError):
         return None
     return refresh_threshold(repo, state, session_id)
 
@@ -129,13 +131,21 @@ def end_session(repo: Path, session_id: str) -> None:
     """Remove a finished session's state file, and the shared fallback file if this session
     wrote it last (a session opened by an older version owns it otherwise and still needs it)."""
     session_path(repo, session_id).unlink(missing_ok=True)
-    legacy = session_path(repo, LEGACY_SESSION)
+    owner_file = repo / ".codebaton" / LEGACY_OWNER_FILE
     try:
-        owner = json.loads(legacy.read_text(encoding="utf-8")).get("owner")
-    except (OSError, ValueError, AttributeError):
+        owner = owner_file.read_text(encoding="utf-8").strip()
+    except OSError:
         return
     if owner == session_id:
-        legacy.unlink(missing_ok=True)
+        session_path(repo, LEGACY_SESSION).unlink(missing_ok=True)
+        owner_file.unlink(missing_ok=True)
+
+
+def claim_legacy_session(repo: Path, state: SessionState, session_id: str) -> None:
+    """Write the shared fallback file (for hooks without CODEBATON_SESSION) and record that
+    this session wrote it, so only this session removes it when it ends."""
+    save_session(repo, state, LEGACY_SESSION)
+    (repo / ".codebaton" / LEGACY_OWNER_FILE).write_text(session_id, encoding="utf-8")
 
 
 def _pid_alive(pid: int) -> bool:

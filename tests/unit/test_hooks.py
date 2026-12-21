@@ -17,6 +17,7 @@ from codebaton.hooks import (
     SESSION_ENV,
     YELLOW,
     SessionState,
+    claim_legacy_session,
     claude_stop,
     codex_notify,
     end_session,
@@ -281,17 +282,24 @@ def test_other_live_sessions_lists_open_ones_and_removes_crashed(git_repo: Path)
 
 def test_end_session_keeps_a_fallback_file_owned_by_an_older_session(git_repo: Path) -> None:
     legacy = session_path(git_repo, LEGACY_SESSION)
-    old = SessionState(agent="codex", cap=50, warn_margin=5, next_agent=None)  # no owner
-    save_session(git_repo, old, LEGACY_SESSION)
+    state = SessionState(agent="codex", cap=50, warn_margin=5, next_agent=None)
+    save_session(git_repo, state, LEGACY_SESSION)  # written by a 0.2 session: no owner file
     end_session(git_repo, "claude_code-1-aaaaaa")
-    assert legacy.exists()  # a 0.2 session still relies on it
-    mine = SessionState(
-        agent="claude_code", cap=50, warn_margin=5, next_agent=None, owner="claude_code-1-aaaaaa"
-    )
-    save_session(git_repo, mine, LEGACY_SESSION)
+    assert legacy.exists()  # that session still relies on it
+    claim_legacy_session(git_repo, state, "claude_code-1-aaaaaa")
+    end_session(git_repo, "codex-2-bbbbbb")
+    assert legacy.exists()  # another session's end leaves it alone
     end_session(git_repo, "claude_code-1-aaaaaa")
-    assert not legacy.exists()
+    assert not legacy.exists() and not (git_repo / ".codebaton" / "session.owner").exists()
     assert not list((git_repo / ".codebaton").rglob("*.tmp"))
+
+
+def test_load_session_ignores_keys_from_newer_versions(git_repo: Path) -> None:
+    data = {"agent": "codex", "cap": 50, "warn_margin": 5, "next_agent": None, "future": 1}
+    session_path(git_repo, LEGACY_SESSION).parent.mkdir(parents=True, exist_ok=True)
+    session_path(git_repo, LEGACY_SESSION).write_text(json.dumps(data), encoding="utf-8")
+    state = load_session(git_repo, LEGACY_SESSION)
+    assert state is not None and state.agent == "codex"
 
 
 def test_odd_pids_in_session_names_never_crash(git_repo: Path) -> None:

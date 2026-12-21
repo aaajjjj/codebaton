@@ -433,9 +433,11 @@ received it). Before this, one shared
 running) overwrote the first's state: Claude's status line said "Codex · next: Claude". The
 file is removed when the session ends; files whose codebaton process is gone are cleaned up
 at the next start. The shared `session.json` is still written as a fallback for hooks that
-don't get the variable, and read by sessions opened with older versions. It records which
-session wrote it last and is removed when that session ends, never while a session from an
-older version (no owner recorded) may still need it. Writes use a per-process temp file,
+don't get the variable, and read by sessions opened with older versions. A separate
+`session.owner` file records which session wrote it last (kept out of `session.json` so
+older versions can still load it); it is removed when that session ends, never while a
+session from an older version (no owner file) may still need it. Loading ignores unknown
+keys, so later versions can add fields safely. Writes use a per-process temp file,
 so two sessions starting at once can't collide. A crashed session is detected by its codebaton process id, so a
 reused id can rarely show a false "another session is open" warning. Checkpoints are
 not per-session (git can't tell which agent changed a file), so codebaton warns when another

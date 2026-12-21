@@ -486,7 +486,8 @@ def test_start_gives_the_agent_its_own_session_and_cleans_up(
         seen.append(sid)
         assert session_path(cwd, sid).exists() and sid != other
         fallback = json.loads((cwd / ".codebaton" / "session.json").read_text("utf-8"))
-        assert fallback["agent"] == "claude_code" and fallback["owner"] == sid
+        assert fallback["agent"] == "claude_code" and "owner" not in fallback  # 0.2-readable
+        assert (cwd / ".codebaton" / "session.owner").read_text("utf-8") == sid
         return 0
 
     monkeypatch.setattr("codebaton.cli._run_agent", fake_agent)
