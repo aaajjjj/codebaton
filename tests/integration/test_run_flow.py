@@ -496,4 +496,9 @@ def test_start_gives_the_agent_its_own_session_and_cleans_up(
     assert session_path(git_repo, other).exists()  # the other session is untouched
     legacy = git_repo / ".codebaton" / "session.json"  # fallback for hooks without the env
     assert json.loads(legacy.read_text(encoding="utf-8"))["agent"] == "claude_code"
+    # Kept while the other session is open; removed once the last session ends.
+    from codebaton.hooks import end_session
+
+    end_session(git_repo, other)
+    assert not legacy.exists()
     assert SESSION_ENV not in os.environ

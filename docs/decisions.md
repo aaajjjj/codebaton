@@ -431,6 +431,8 @@ commands they run, so hook command lines stay unchanged. Before this, one shared
 running) overwrote the first's state: Claude's status line said "Codex · next: Claude". The
 file is removed when the session ends; files whose codebaton process is gone are cleaned up
 at the next start. The shared `session.json` is still written as a fallback for hooks that
-don't get the variable, and read by sessions opened with older versions. Checkpoints are
+don't get the variable, and read by sessions opened with older versions; it is removed when
+the last open session ends. A crashed session is detected by its codebaton process id, so a
+reused id can rarely show a false "another session is open" warning. Checkpoints are
 not per-session (git can't tell which agent changed a file), so codebaton warns when another
 session is open in the same project.

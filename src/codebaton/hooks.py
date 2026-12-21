@@ -122,8 +122,11 @@ def load_session(repo: Path, session_id: str | None = None) -> SessionState | No
 
 
 def end_session(repo: Path, session_id: str) -> None:
-    """Remove a finished session's state file."""
+    """Remove a finished session's state file, and the shared fallback file once no other
+    session is open (so hooks without CODEBATON_SESSION never read a finished session)."""
     session_path(repo, session_id).unlink(missing_ok=True)
+    if not other_live_sessions(repo, session_id):
+        session_path(repo, LEGACY_SESSION).unlink(missing_ok=True)
 
 
 def _pid_alive(pid: int) -> bool:
