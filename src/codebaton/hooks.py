@@ -38,7 +38,6 @@ import re
 import secrets
 import subprocess
 import sys
-import time
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
@@ -57,7 +56,6 @@ LEGACY_SESSION = "legacy"  # pass as session_id to address the shared session.js
 LEGACY_OWNER_FILE = "session.owner"  # which session wrote session.json last (kept out of it,
 # so sessions opened by older versions can still load that file)
 SESSION_ENV = "CODEBATON_SESSION"
-STALE_UNKNOWN_AFTER = 24 * 3600  # session files without a pid in the name: drop after a day
 _SESSION_ID = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 RED, YELLOW, RESET = "\033[1;31m", "\033[33m", "\033[0m"
 LABELS = {"claude_code": "Claude", "codex": "Codex", "ollama": "Ollama"}
@@ -167,17 +165,23 @@ PAUSED_FLAG = "checkpoints_paused"
 def guarded_checkpoint(repo: Path, message: str, session_id: str | None = None) -> str | None:
     """Checkpoint, unless another codebaton session is open in this repo: git can't tell
     which agent changed a file, so committing then could put one agent's edits under the
-    other's name. The first checkpoint after such a period says so in its message."""
+    other's name. Edits made while two sessions were open are left uncommitted for the user
+    to review: when the pause ends, the baseline moves past them instead of committing them.
+    Without a session id (hooks of a session opened by an older version), checkpoints work
+    as before rather than mistaking the session's own file for another session."""
+    store = HandoffStore(repo)
     flag = repo / ".codebaton" / PAUSED_FLAG
-    if other_live_sessions(repo, session_id or current_session_id()):
+    sid = session_id or current_session_id()
+    if sid and other_live_sessions(repo, sid):
         with contextlib.suppress(OSError):
             flag.parent.mkdir(parents=True, exist_ok=True)
             flag.touch()
         return None
     if flag.exists():
-        message += " (includes edits from while another session was open)"
+        store.save_baseline()  # leave the shared period's edits for the user to review
         flag.unlink(missing_ok=True)
-    return HandoffStore(repo).checkpoint_turn(message)
+        return None
+    return store.checkpoint_turn(message)
 
 
 def claim_legacy_session(repo: Path, state: SessionState, session_id: str) -> None:
@@ -221,12 +225,9 @@ def other_live_sessions(repo: Path, session_id: str | None = None) -> list[str]:
         if pid_text.isascii() and pid_text.isdigit() and not _pid_alive(int(pid_text)):
             path.unlink(missing_ok=True)  # its codebaton process is gone: a crashed session
             continue
-        if not (pid_text.isascii() and pid_text.isdigit()):  # not a codebaton id
-            with contextlib.suppress(OSError):
-                if time.time() - path.stat().st_mtime > STALE_UNKNOWN_AFTER:
-                    path.unlink()
-                    continue
-        agents.append(parts[0] if len(parts) == 3 else sid)
+        if not (pid_text.isascii() and pid_text.isdigit()):
+            continue  # not a codebaton session id: ignore it
+        agents.append(parts[0])
     _drop_orphaned_legacy(repo)
     return agents
 
@@ -313,7 +314,8 @@ def statusline(repo: Path, raw: str, cache: UsageCache | None = None) -> str:
         if cached is None or cached[1] != windows:  # avoid rewriting on every refresh
             cache.save(state.agent, windows)
     tail = " · no checkpoints" if _no_checkpoints(repo, state) else ""
-    if not tail and state.git_checkpoint and other_live_sessions(repo, current_session_id()):
+    sid = current_session_id()
+    if not tail and state.git_checkpoint and sid and other_live_sessions(repo, sid):
         tail = " · checkpoints paused (2 sessions)"
     if not windows:
         return f"codebaton · {label(state.agent)} usage n/a / {state.cap:.0f}%{tail}"

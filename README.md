@@ -179,7 +179,7 @@ usual.
 Changing a threshold in the config applies to an open session from the next reply.
 Each session keeps its own state, so a Claude and a Codex session open in the same project
 each show their own status line. While both are open, checkpoints pause (git can't tell
-whose edits are whose) and resume when one of them ends; codebaton tells you at start.
+whose edits are whose); edits from that time are left uncommitted for you to review.
 
 ## Configuration
 

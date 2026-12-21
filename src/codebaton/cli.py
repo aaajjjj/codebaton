@@ -422,7 +422,7 @@ def start(
             typer.secho(
                 f"Another codebaton session ({', '.join(label(a) for a in others)}) is open in "
                 "this project. Checkpoints pause while both are open (git can't tell whose "
-                "edits are whose) and resume when one ends.",
+                "edits are whose); edits from that time are left uncommitted for you.",
                 fg=typer.colors.YELLOW,
             )
         if name in known:
@@ -1027,8 +1027,9 @@ NO_UPDATE_FLAGS = {"--help", "-h", "--version", "-V"}
 
 def _wants_update_notice(argv: list[str]) -> bool:
     """Decided before the command runs: only in a terminal, and never for `update`, `help`,
-    `--help` or `--version`. The command is the first argument that isn't an option, so
-    options before it are handled and a task text like "help" later on doesn't count."""
+    `--help` or `--version`. The command is the first argument that isn't an option. That
+    is exact because the CLI's only options before a command are flags (`--version`,
+    `--help`); a test fails if one that takes a value is added."""
     if not sys.stderr.isatty():
         return False
     args = argv[1:]

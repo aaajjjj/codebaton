@@ -441,6 +441,7 @@ keys, so later versions can add fields safely. Writes use a per-process temp fil
 so two sessions starting at once can't collide. A crashed session is detected by its codebaton process id, so a
 reused id can rarely show a false "another session is open" warning. Git can't tell which
 agent changed a file, so while another session is open in the same project, checkpoints
-pause (with a warning at start); the first checkpoint afterwards says it includes edits
-from that period. Which limit crossed the threshold is read from the readers' own window
+pause (warning at start, `checkpoints paused (2 sessions)` in the status line), and the
+edits made during that time are left uncommitted for the user instead of being filed under
+one agent's name. Hooks without a session id (older sessions) checkpoint as before. Which limit crossed the threshold is read from the readers' own window
 numbers (`UsageReading.windows`), not from display text.
