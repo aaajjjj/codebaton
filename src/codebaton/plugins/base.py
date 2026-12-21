@@ -79,6 +79,8 @@ class UsageReading:
     percent: float | None
     source: str
     note: str = ""
+    # Percent per window, keyed "short" (5 h) / "long" (weekly), when the reader knows them.
+    windows: dict[str, float] = field(default_factory=dict)
 
 
 @runtime_checkable

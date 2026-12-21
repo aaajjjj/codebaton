@@ -49,4 +49,4 @@ class CachedUsageReader:
             return UsageReading(None, "reported", f"no {self.window} window reported")
         names = {"short": "5h", "long": "week"}
         detail = ", ".join(f"{names.get(k, k)} {v:.0f}%" for k, v in sorted(values.items()))
-        return UsageReading(percent, "reported", detail)
+        return UsageReading(percent, "reported", detail, dict(values))

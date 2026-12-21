@@ -41,7 +41,9 @@ from codebaton.hooks import (
     SessionState,
     claim_legacy_session,
     end_session,
+    guarded_checkpoint,
     label,
+    limit_names,
     new_session_id,
     other_live_sessions,
     save_session,
@@ -309,18 +311,9 @@ def _run_agent(argv: list[str], cwd: Path) -> int:
 
 
 def _which_limit(usage: ProviderUsage) -> str:
-    """' on the 5-hour limit' / ' on the weekly limit', read from the usage note."""
-    import re
-
-    names = {"5h": "5-hour", "week": "weekly"}
-    over = [
-        names[m.group(1)]
-        for m in re.finditer(r"\b(5h|week) (\d+(?:\.\d+)?)%", usage.note)
-        if float(m.group(2)) >= usage.cap_percent
-    ]
-    if not over:
-        return ""
-    return " on the " + " and ".join(over) + (" limits" if len(over) > 1 else " limit")
+    """' on the 5-hour limit' / ' on the weekly limit', from the reader's own numbers."""
+    which = limit_names(usage.windows, usage.cap_percent)
+    return f" on the {which}" if which else ""
 
 
 def _save_session_state(root: Path, state: SessionState, session_id: str) -> None:
@@ -428,8 +421,8 @@ def start(
         if others:
             typer.secho(
                 f"Another codebaton session ({', '.join(label(a) for a in others)}) is open in "
-                "this project. Each keeps its own status line, but a checkpoint from either "
-                "can include the other's edits; one session per project is safest.",
+                "this project. Checkpoints pause while both are open (git can't tell whose "
+                "edits are whose) and resume when one ends.",
                 fg=typer.colors.YELLOW,
             )
         if name in known:
@@ -540,8 +533,8 @@ def start(
 
         # Default behaviour after every session: save a checkpoint (free, no tokens).
         sha = (
-            store.checkpoint_turn(f"chore(codebaton): end of {name} session")
-            if (config.git_checkpoint)
+            guarded_checkpoint(root, f"chore(codebaton): end of {name} session", session_id)
+            if config.git_checkpoint
             else None
         )
         changed = _session_summary(store, start_sha)
@@ -554,7 +547,7 @@ def start(
                     + "\n".join(f"- {line.strip()}" for line in changed)
                     + "\n"
                 )
-            sha = store.checkpoint_turn("chore(codebaton): handoff note") or sha
+            sha = guarded_checkpoint(root, "chore(codebaton): handoff note", session_id) or sha
         if sha:
             typer.echo(f"Checkpoint saved: {sha[:12]}")
 

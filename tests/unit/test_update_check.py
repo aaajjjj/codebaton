@@ -283,3 +283,11 @@ def test_failed_first_lookup_is_retried_after_an_hour(
     calls: list[int] = []
     assert latest_version(now=1000.0 + 3700, fetch=lambda: calls.append(1) or "0.2.0") == "0.2.0"
     assert calls == [1]  # not silenced for a day
+
+
+def test_repo_option_before_update_is_a_usage_error_without_notice(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """`--repo` belongs to each command, so `codebaton --repo x update` never runs `update`."""
+    code, err = _run_main(monkeypatch, capsys, ["--repo", "x", "update"], tmp_path)
+    assert code == 2 and "new release" not in err

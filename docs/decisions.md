@@ -439,6 +439,8 @@ older versions can still load it); it is removed when that session ends, never w
 session from an older version (no owner file) may still need it. Loading ignores unknown
 keys, so later versions can add fields safely. Writes use a per-process temp file,
 so two sessions starting at once can't collide. A crashed session is detected by its codebaton process id, so a
-reused id can rarely show a false "another session is open" warning. Checkpoints are
-not per-session (git can't tell which agent changed a file), so codebaton warns when another
-session is open in the same project.
+reused id can rarely show a false "another session is open" warning. Git can't tell which
+agent changed a file, so while another session is open in the same project, checkpoints
+pause (with a warning at start); the first checkpoint afterwards says it includes edits
+from that period. Which limit crossed the threshold is read from the readers' own window
+numbers (`UsageReading.windows`), not from display text.

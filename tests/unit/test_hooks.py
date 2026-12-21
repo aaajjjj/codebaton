@@ -329,3 +329,33 @@ def test_statusline_names_the_weekly_limit(git_repo: Path) -> None:
     assert out.endswith(f"{RED}⚠ weekly limit: /exit → Codex{RESET}")
     both = statusline(git_repo, status_json(70, week=61), UsageCache(git_repo / "c.json"))
     assert f"{RED}⚠ 5h and weekly limits: /exit → Codex{RESET}" in both
+
+
+def test_checkpoints_pause_while_another_session_is_open(git_repo: Path) -> None:
+    import os
+
+    from codebaton.hooks import guarded_checkpoint
+
+    (git_repo / ".gitignore").write_text(".codebaton/\n", encoding="utf-8")
+    HandoffStore(git_repo).save_baseline()
+    state = SessionState(agent="codex", cap=50, warn_margin=5, next_agent=None)
+    other = f"codex-{os.getpid()}-aaaaaa"  # a live session
+    save_session(git_repo, state, other)
+    (git_repo / "a.txt").write_text("x", encoding="utf-8")
+    assert guarded_checkpoint(git_repo, "chore(codebaton): checkpoint (claude_code)", "me") is None
+    end_session(git_repo, other)
+    assert guarded_checkpoint(git_repo, "chore(codebaton): checkpoint (claude_code)", "me")
+    assert git_log(git_repo)[0] == (
+        "chore(codebaton): checkpoint (claude_code) "
+        "(includes edits from while another session was open)"
+    )
+
+
+def test_unknown_session_files_expire_after_a_day(git_repo: Path) -> None:
+    import os
+
+    state = SessionState(agent="codex", cap=50, warn_margin=5, next_agent=None)
+    save_session(git_repo, state, "handmade")
+    assert other_live_sessions(git_repo) == ["handmade"]  # recent: kept
+    os.utime(session_path(git_repo, "handmade"), (0, 0))
+    assert other_live_sessions(git_repo) == []  # a day old with no pid: dropped

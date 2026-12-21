@@ -494,6 +494,7 @@ def test_start_gives_the_agent_its_own_session_and_cleans_up(
     result = CliRunner().invoke(app, ["start", "--agent", "claude_code", "--repo", str(git_repo)])
     assert result.exit_code == 0, result.output
     assert "Another codebaton session (Codex) is open" in result.output
+    assert "Checkpoints pause while both are open" in result.output
     assert seen and seen[0].startswith("claude_code-")
     assert not session_path(git_repo, seen[0]).exists()  # removed when the session ended
     assert session_path(git_repo, other).exists()  # the other session is untouched
@@ -503,14 +504,20 @@ def test_start_gives_the_agent_its_own_session_and_cleans_up(
     assert SESSION_ENV not in os.environ
 
 
-def test_which_limit_names_the_window_from_the_note() -> None:
+def test_which_limit_uses_the_readers_own_windows(tmp_path: Path) -> None:
     from codebaton.cli import _which_limit
     from codebaton.core.budget import ProviderUsage
+    from codebaton.plugins.usage.cached import CachedUsageReader
 
-    def usage(note: str) -> ProviderUsage:
-        return ProviderUsage("claude_code", 58, 50, "reported", note, False)
+    cache = UsageCache(tmp_path / "usage.json")
+    cache.save("claude_code", {"short": UsageWindow(58, 4102444800), "long": UsageWindow(31, None)})
+    reading = CachedUsageReader("claude_code", cache).used(5)  # real reader output
+    assert reading.windows == {"short": 58, "long": 31}
 
-    assert _which_limit(usage("week 31%, 5h 58%")) == " on the 5-hour limit"
-    assert _which_limit(usage("5h 20%, week 61%")) == " on the weekly limit"
-    assert _which_limit(usage("week 70%, 5h 58%")) == " on the weekly and 5-hour limits"
-    assert _which_limit(usage("manual fallback (no usage reported yet)")) == ""
+    def usage(windows: dict[str, float]) -> ProviderUsage:
+        return ProviderUsage("claude_code", 58, 50, "reported", "", False, windows)
+
+    assert _which_limit(usage(reading.windows)) == " on the 5-hour limit"
+    assert _which_limit(usage({"short": 20, "long": 61})) == " on the weekly limit"
+    assert _which_limit(usage({"short": 70, "long": 61})) == " on the 5-hour and weekly limits"
+    assert _which_limit(usage({})) == ""  # manual fallback: no windows known
