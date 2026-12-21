@@ -359,3 +359,16 @@ def test_unknown_session_files_expire_after_a_day(git_repo: Path) -> None:
     assert other_live_sessions(git_repo) == ["handmade"]  # recent: kept
     os.utime(session_path(git_repo, "handmade"), (0, 0))
     assert other_live_sessions(git_repo) == []  # a day old with no pid: dropped
+
+
+def test_statusline_says_when_checkpoints_are_paused(
+    git_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import os
+
+    claude = SessionState(agent="claude_code", cap=50, warn_margin=5, next_agent="codex")
+    save_session(git_repo, claude, "claude_code-1-aaaaaa")
+    save_session(git_repo, claude, f"codex-{os.getpid()}-bbbbbb")  # another live session
+    monkeypatch.setenv(SESSION_ENV, "claude_code-1-aaaaaa")
+    out = statusline(git_repo, status_json(20), UsageCache(git_repo / "c.json"))
+    assert out.endswith(" · checkpoints paused (2 sessions)")

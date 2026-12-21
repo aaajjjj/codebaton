@@ -313,6 +313,8 @@ def statusline(repo: Path, raw: str, cache: UsageCache | None = None) -> str:
         if cached is None or cached[1] != windows:  # avoid rewriting on every refresh
             cache.save(state.agent, windows)
     tail = " · no checkpoints" if _no_checkpoints(repo, state) else ""
+    if not tail and state.git_checkpoint and other_live_sessions(repo, current_session_id()):
+        tail = " · checkpoints paused (2 sessions)"
     if not windows:
         return f"codebaton · {label(state.agent)} usage n/a / {state.cap:.0f}%{tail}"
     five = windows.get("short")
