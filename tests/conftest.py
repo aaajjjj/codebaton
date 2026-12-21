@@ -151,3 +151,13 @@ def git_repo(tmp_path: Path) -> Path:
 def _no_network_update_check(monkeypatch: pytest.MonkeyPatch) -> None:
     """Tests never ask PyPI for the latest version."""
     monkeypatch.setenv("CODEBATON_NO_UPDATE_CHECK", "1")
+
+
+@pytest.fixture(autouse=True)
+def _isolated_codebaton_home(
+    tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Tests never read or write the developer's real ~/.codebaton (usage cache, policy,
+    update cache) or inherit a running session's id; tests that need their own set them."""
+    monkeypatch.setenv("CODEBATON_HOME", str(tmp_path_factory.mktemp("codebaton_home")))
+    monkeypatch.delenv("CODEBATON_SESSION", raising=False)

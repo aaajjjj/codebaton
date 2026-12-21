@@ -170,13 +170,16 @@ usual.
 
 | | Claude Code | Codex |
 |---|---|---|
-| Live usage | status line: `baton · Claude · 5h 31% · wk 18% / 50% · next: Codex` | Codex's own `/status` |
+| Live usage | status line: `codebaton · Claude · 5h 31%/50% · wk 18%/50% · next: Codex` | Codex's own `/status` |
 | After every reply | git checkpoint if files changed | git checkpoint if files changed |
-| Near the threshold | status line turns yellow; Claude is asked once to update the handoff notes | desktop notification |
-| Over the threshold | status line `… / 50% · ⚠ /exit → Codex` in red, plus a message in the chat | desktop notification |
+| Near the threshold | status line shows `5h near threshold` in yellow; Claude is asked once to update the handoff notes | desktop notification |
+| Over the threshold | status line `… 5h 60%/50% · ⚠ 5h limit: /exit → Codex` in red (or `weekly limit`), plus a message in the chat | desktop notification |
 | Not a git repo | status line ends with `· no checkpoints` | warning at start |
 
 Changing a threshold in the config applies to an open session from the next reply.
+Each session keeps its own state, so a Claude and a Codex session open in the same project
+each show their own status line. While both are open, checkpoints pause (git can't tell
+whose edits are whose); edits from that time are left uncommitted for you to review.
 
 ## Configuration
 
@@ -293,13 +296,13 @@ exit.
   default.
 - **Outside git:** codebaton warns before setting up a folder that isn't a git repository,
   and on every start after that, since no checkpoints can be saved there.
-- **Update check:** once a day, `codebaton` and `codebaton status` ask PyPI for the latest
-  version (an anonymous request; nothing about you or your project is sent). If there's a
-  newer release you'll see, like pip:
+- **Update check:** like gh, codebaton asks PyPI for the latest version in the background
+  (at most once a day; an anonymous request, nothing about you or your project is sent) and,
+  if there's a newer release, prints this at the end of the command:
   ```text
   A new release of codebaton is available: 0.1.0 → 0.2.0
-  What's new: https://github.com/aaajjjj/codebaton/releases/tag/v0.2.0
   To update, run: codebaton update   (or: pipx upgrade codebaton)
+  What's new: https://github.com/aaajjjj/codebaton/releases/tag/v0.2.0
   ```
   `codebaton update` runs the right command for how you installed it (pipx, uv or pip);
   `codebaton update 0.1.0` installs a specific version and `--dry-run` only prints it. Set

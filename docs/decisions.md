@@ -414,3 +414,34 @@ codebaton that silently shadowed the current one.
 `codebaton update [VERSION]` runs that same command (or pins a version with
 `pipx install --force` / `uv tool install --force` / `pip install codebaton==X`), so the
 notice can say one thing everywhere; source checkouts are told to `git pull` instead.
+The lookup runs in a background thread for any command in a terminal and the notice is
+printed when the command ends (after the agent session, for `codebaton`), as gh does; it
+waits at most 0.5 s more for a slow lookup. It is only shown after a successful finish, so
+not after Ctrl+C or an error, nor when the agent itself exits non-zero (accepted: the next
+command shows it). No lookup at all for `update`, `help`, `--help`, `--version`, or when
+output is not a terminal. Cache writes are atomic and the attempt is recorded before the
+lookup (fresh for one hour until PyPI answers), so a command that ends first doesn't make
+every later command retry, and a slow network delays the notice by an hour, not a day.
+
+**D-055 One state file per session.** Each launch gets an id (`<agent>-<pid>-<random>`) and
+its own `.codebaton/sessions/<id>.json`. The id reaches the hooks through the
+`CODEBATON_SESSION` environment variable, which Claude Code and Codex pass on to the
+commands they run, so hook command lines stay unchanged (verified 2026-12-20 with a real
+run of each: Claude Code 2.1.351's Stop hook and codex-cli 0.179.0's `notify` program both
+received it). Before this, one shared
+`session.json` per project meant a second session (a Codex one opened while a Claude one was
+running) overwrote the first's state: Claude's status line said "Codex · next: Claude". The
+file is removed when the session ends; files whose codebaton process is gone are cleaned up
+at the next start. The shared `session.json` is still written as a fallback for hooks that
+don't get the variable, and read by sessions opened with older versions. A separate
+`session.owner` file records which session wrote it last (kept out of `session.json` so
+older versions can still load it); it is removed when that session ends, never while a
+session from an older version (no owner file) may still need it. Loading ignores unknown
+keys, so later versions can add fields safely. Writes use a per-process temp file,
+so two sessions starting at once can't collide. A crashed session is detected by its codebaton process id, so a
+reused id can rarely show a false "another session is open" warning. Git can't tell which
+agent changed a file, so while another session is open in the same project, checkpoints
+pause (warning at start, `checkpoints paused (2 sessions)` in the status line), and the
+edits made during that time are left uncommitted for the user instead of being filed under
+one agent's name. Hooks without a session id (older sessions) checkpoint as before. Which limit crossed the threshold is read from the readers' own window
+numbers (`UsageReading.windows`), not from display text.

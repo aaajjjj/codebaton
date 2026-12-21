@@ -3,8 +3,9 @@
 At most once a day, codebaton asks PyPI for the latest version (a public, anonymous request:
 no project or usage data is sent) and caches the answer in ``~/.codebaton``. When a newer
 release exists it prints what changed and the exact upgrade command for how codebaton was
-installed. Every failure is silent, and it never runs for editable (source) installs, in CI,
-or when ``CODEBATON_NO_UPDATE_CHECK`` is set.
+installed. Like gh, the lookup runs in the background while the command works and the notice is
+printed at the end. Every failure is silent, and it never runs for editable (source)
+installs, in CI, or when ``CODEBATON_NO_UPDATE_CHECK`` is set.
 """
 
 from __future__ import annotations
@@ -13,6 +14,7 @@ import json
 import os
 import shlex
 import sys
+import threading
 import time
 import urllib.request
 from importlib import metadata
@@ -25,6 +27,7 @@ PYPI_URL = f"https://pypi.org/pypi/{PACKAGE}/json"
 RELEASES_URL = "https://github.com/aaajjjj/codebaton/releases/tag/v{version}"
 CACHE_FILE = "update_check.json"
 CHECK_EVERY = 24 * 3600  # seconds
+RETRY_AFTER = 3600  # an unfinished lookup (command ended first) is retried after an hour
 TIMEOUT = 1.5  # seconds; offline must not slow codebaton down noticeably
 DISABLE_ENV = "CODEBATON_NO_UPDATE_CHECK"
 
@@ -85,23 +88,52 @@ def _cache_path() -> Path:
     return router_home() / CACHE_FILE
 
 
+def _write_cache(path: Path, checked_at: float, latest: str | None) -> None:
+    """Atomic write (temp file + rename), so an interrupted write never leaves a broken file."""
+    tmp = path.with_name(f"{path.name}.{os.getpid()}.tmp")  # per process
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp.write_text(json.dumps({"checked_at": checked_at, "latest": latest}), encoding="utf-8")
+        os.replace(tmp, path)
+    except OSError:
+        tmp.unlink(missing_ok=True)  # never leave per-process temp files behind
+    _remove_stale_temp_files(path)
+
+
+def _remove_stale_temp_files(path: Path, older_than: float = 60.0) -> None:
+    """Temp files left by a process that ended mid-write (the lookup thread is a daemon)."""
+    cutoff = time.time() - older_than
+    for leftover in path.parent.glob(f"{path.name}.*.tmp"):
+        try:
+            if leftover.stat().st_mtime < cutoff:
+                leftover.unlink()
+        except OSError:
+            pass
+
+
 def latest_version(now: float | None = None, fetch: object = None) -> str | None:
     """Latest version on PyPI, from the daily cache when it is fresh."""
     now = time.time() if now is None else now
     path = _cache_path()
+    previous: str | None = None
     try:
         cached = json.loads(path.read_text(encoding="utf-8"))
+        previous = str(cached["latest"]) if cached.get("latest") else None
         if now - float(cached["checked_at"]) < CHECK_EVERY:
-            return str(cached["latest"]) if cached.get("latest") else None
+            return previous
     except (OSError, ValueError, KeyError, TypeError):
         pass
+    # Record the attempt first, as fresh for only RETRY_AFTER: if the command ends before PyPI
+    # answers (the lookup runs in a background thread), later commands retry in an hour
+    # rather than on every run, and a slow network doesn't silence the notice for a day.
+    # A failed lookup keeps the previous answer; notice() compares versions, so a stale one
+    # can never suggest a downgrade.
+    _write_cache(path, now - CHECK_EVERY + RETRY_AFTER, previous)
     latest = fetch() if callable(fetch) else _fetch_latest()
-    try:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps({"checked_at": now, "latest": latest}), encoding="utf-8")
-    except OSError:
-        pass
-    return latest
+    if latest:
+        _write_cache(path, now, latest)  # a real answer: good for a day
+    # else: keep the hour-long placeholder, so a failed lookup is retried in an hour
+    return latest or previous
 
 
 def _fetch_latest() -> str | None:
@@ -127,8 +159,8 @@ def notice(current: str | None, latest: str | None) -> list[str]:
         return []
     return [
         f"A new release of {PACKAGE} is available: {current} → {latest}",
-        f"What's new: {RELEASES_URL.format(version=latest)}",
         f"To update, run: {PACKAGE} update   (or: {upgrade_command()})",
+        f"What's new: {RELEASES_URL.format(version=latest)}",
     ]
 
 
@@ -137,3 +169,23 @@ def check() -> list[str]:
     if os.environ.get(DISABLE_ENV) or os.environ.get("CI") or is_editable_install():
         return []
     return notice(installed_version(), latest_version())
+
+
+class BackgroundCheck:
+    """Run ``check`` in a background thread; collect its lines when the command ends."""
+
+    def __init__(self) -> None:
+        self._lines: list[str] = []
+        self._thread = threading.Thread(target=self._run, name="codebaton-update", daemon=True)
+        self._thread.start()
+
+    def _run(self) -> None:
+        try:
+            self._lines = check()
+        except Exception:  # never let the notice break a command
+            self._lines = []
+
+    def lines(self, wait: float = 0.5) -> list[str]:
+        """Notice lines, waiting at most ``wait`` seconds more for a slow lookup."""
+        self._thread.join(wait)
+        return [] if self._thread.is_alive() else list(self._lines)

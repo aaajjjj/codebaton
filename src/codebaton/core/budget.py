@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import time
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from codebaton.config import ProviderConfig
@@ -22,6 +22,7 @@ class ProviderUsage:
     source: str
     note: str
     exhausted: bool
+    windows: dict[str, float] = field(default_factory=dict)  # percent per window, if known
 
     @property
     def under_cap(self) -> bool:
@@ -111,6 +112,7 @@ class BudgetManager:
             note=("rate-limited: exhausted until window resets; " if exhausted else "")
             + reading.note,
             exhausted=exhausted,
+            windows=dict(reading.windows),
         )
 
     def all_usage(self) -> list[ProviderUsage]:

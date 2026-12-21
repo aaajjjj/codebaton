@@ -277,7 +277,7 @@ def test_start_opens_claude_then_hands_over_to_codex(
     result = CliRunner().invoke(app, ["start", "--repo", str(git_repo)], input="\n\n")
     assert result.exit_code == 0, result.output
     assert "claude_code   30.0% used / 50% threshold" in result.output
-    assert "claude_code reached its threshold (56% / 50%)" in result.output
+    assert "claude_code reached its threshold on the 5-hour limit (56% / 50%)" in result.output
     claude_argv, codex_argv = launched
     assert claude_argv[0] == "claude" and "--settings" in claude_argv
     assert codex_argv[:3] == ["codex", "-C", str(git_repo)]
@@ -462,3 +462,62 @@ def test_every_start_outside_git_warns_about_checkpoints(
     with (tmp_path / ".codebaton" / "config.yaml").open("a", encoding="utf-8") as fh:
         fh.write("git_checkpoint: false\n")
     assert "no checkpoints" not in CliRunner().invoke(app, use).output
+
+
+def test_start_gives_the_agent_its_own_session_and_cleans_up(
+    git_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import os
+
+    from codebaton.hooks import SESSION_ENV, SessionState, save_session, session_path
+
+    _start_repo(git_repo, claude_percent=10)
+    _no_extras(monkeypatch)
+    monkeypatch.delenv(SESSION_ENV, raising=False)
+    # A Codex session already open in this project (its codebaton process is alive).
+    other = f"codex-{os.getpid()}-ffffff"
+    save_session(
+        git_repo, SessionState(agent="codex", cap=50, warn_margin=5, next_agent=None), other
+    )
+    seen: list[str] = []
+
+    def fake_agent(argv: list[str], cwd: Path) -> int:
+        sid = os.environ[SESSION_ENV]  # what the agent passes on to its hooks
+        seen.append(sid)
+        assert session_path(cwd, sid).exists() and sid != other
+        fallback = json.loads((cwd / ".codebaton" / "session.json").read_text("utf-8"))
+        assert fallback["agent"] == "claude_code" and "owner" not in fallback  # 0.2-readable
+        assert (cwd / ".codebaton" / "session.owner").read_text("utf-8") == sid
+        return 0
+
+    monkeypatch.setattr("codebaton.cli._run_agent", fake_agent)
+    result = CliRunner().invoke(app, ["start", "--agent", "claude_code", "--repo", str(git_repo)])
+    assert result.exit_code == 0, result.output
+    assert "Another codebaton session (Codex) is open" in result.output
+    assert "Checkpoints pause while both are open" in result.output
+    assert seen and seen[0].startswith("claude_code-")
+    assert not session_path(git_repo, seen[0]).exists()  # removed when the session ended
+    assert session_path(git_repo, other).exists()  # the other session is untouched
+    legacy = git_repo / ".codebaton" / "session.json"  # fallback for hooks without the env
+    assert not legacy.exists()  # this session wrote the fallback last, so it removed it
+
+    assert SESSION_ENV not in os.environ
+
+
+def test_which_limit_uses_the_readers_own_windows(tmp_path: Path) -> None:
+    from codebaton.cli import _which_limit
+    from codebaton.core.budget import ProviderUsage
+    from codebaton.plugins.usage.cached import CachedUsageReader
+
+    cache = UsageCache(tmp_path / "usage.json")
+    cache.save("claude_code", {"short": UsageWindow(58, 4102444800), "long": UsageWindow(31, None)})
+    reading = CachedUsageReader("claude_code", cache).used(5)  # real reader output
+    assert reading.windows == {"short": 58, "long": 31}
+
+    def usage(windows: dict[str, float]) -> ProviderUsage:
+        return ProviderUsage("claude_code", 58, 50, "reported", "", False, windows)
+
+    assert _which_limit(usage(reading.windows)) == " on the 5-hour limit"
+    assert _which_limit(usage({"short": 20, "long": 61})) == " on the weekly limit"
+    assert _which_limit(usage({"short": 70, "long": 61})) == " on the 5-hour and weekly limits"
+    assert _which_limit(usage({})) == ""  # manual fallback: no windows known

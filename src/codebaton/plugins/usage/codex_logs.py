@@ -91,7 +91,7 @@ class CodexLogsReader:
             return UsageReading(None, "codex_logs", f"no {self.window} window in logs")
         names = {"short": "5h", "long": "week"}
         detail = ", ".join(f"{names[k]} {v:.0f}%" for k, v in values.items())
-        return UsageReading(percent, "codex_logs", detail)
+        return UsageReading(percent, "codex_logs", detail, dict(values))
 
 
 def _last_rate_limits(file: Path) -> tuple[str, dict[str, Any]] | None:

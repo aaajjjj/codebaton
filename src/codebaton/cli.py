@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import contextlib
+import os
 import shlex
 import shutil
 import subprocess
+import sys
 import time
 from pathlib import Path
 from typing import Annotated
@@ -33,7 +36,18 @@ from codebaton.core.policy import terminal_confirm
 from codebaton.core.router import Orchestrator, select_provider
 from codebaton.core.usage_cache import UsageCache
 from codebaton.discovery import codex_tiers, discover_codex_models
-from codebaton.hooks import SessionState, save_session
+from codebaton.hooks import (
+    SESSION_ENV,
+    SessionState,
+    claim_legacy_session,
+    end_session,
+    guarded_checkpoint,
+    label,
+    limit_names,
+    new_session_id,
+    other_live_sessions,
+    save_session,
+)
 from codebaton.launcher import (
     MenuOption,
     build_menu,
@@ -147,15 +161,6 @@ def _repo(repo: Path | None) -> Path:
         return repo.resolve()
     cwd = Path.cwd().resolve()
     return _git_root(cwd) or cwd
-
-
-def _update_notice() -> None:
-    """pip-style "new release available" lines (at most one PyPI check a day)."""
-    lines = update_check.check()
-    for line in lines:
-        typer.secho(line, fg=typer.colors.YELLOW, err=True)
-    if lines:
-        typer.echo(err=True)
 
 
 def _ensure_setup(repo: Path) -> None:
@@ -305,6 +310,20 @@ def _run_agent(argv: list[str], cwd: Path) -> int:
     return subprocess.run(argv, cwd=cwd, check=False).returncode
 
 
+def _which_limit(usage: ProviderUsage) -> str:
+    """' on the 5-hour limit' / ' on the weekly limit', from the reader's own numbers."""
+    which = limit_names(usage.windows, usage.cap_percent)
+    return f" on the {which}" if which else ""
+
+
+def _save_session_state(root: Path, state: SessionState, session_id: str) -> None:
+    """This session's own file, plus the shared legacy file as a fallback for hooks that
+    don't receive CODEBATON_SESSION (there the last session opened wins, as before)."""
+    save_session(root, state, session_id)
+    with contextlib.suppress(OSError):  # the fallback must never stop a session opening
+        claim_legacy_session(root, state, session_id)
+
+
 def _head(repo: Path) -> str | None:
     if not (repo / ".git").exists():
         return None
@@ -335,7 +354,6 @@ def start(
 ) -> None:
     """Show usage and open the recommended agent's real CLI (the default command)."""
     root = _repo(repo)
-    _update_notice()
     _ensure_setup(root)
     config = _load(root)
     if config.git_checkpoint and not (root / ".git").exists():
@@ -389,7 +407,7 @@ def start(
             and not usage.under_cap
             and takeover_from is None
             and not typer.confirm(
-                f"{choice.key} is over its threshold ({usage.percent:.0f}% / "
+                f"{choice.key} is over its threshold{_which_limit(usage)} ({usage.percent:.0f}% / "
                 f"{usage.cap_percent:.0f}%). Use it anyway?",
                 default=False,
             )
@@ -398,8 +416,17 @@ def start(
 
         name = choice.key
         nxt = next_agent(usages, name) if name in known else None
+        session_id = new_session_id(name)
+        others = other_live_sessions(root, session_id)
+        if others:
+            typer.secho(
+                f"Another codebaton session ({', '.join(label(a) for a in others)}) is open in "
+                "this project. Checkpoints pause while both are open (git can't tell whose "
+                "edits are whose); edits from that time are left uncommitted for you.",
+                fg=typer.colors.YELLOW,
+            )
         if name in known:
-            save_session(
+            _save_session_state(
                 root,
                 SessionState(
                     agent=name,
@@ -408,6 +435,7 @@ def start(
                     next_agent=nxt,
                     git_checkpoint=config.git_checkpoint,
                 ),
+                session_id,
             )
             budget.record_run(name)
         native, effort = (
@@ -426,7 +454,7 @@ def start(
             )
             if not _memory_check(local, ollama_models_gb().get(local)):
                 raise typer.Exit(0)
-            save_session(
+            _save_session_state(
                 root,
                 SessionState(
                     agent="ollama",
@@ -435,12 +463,14 @@ def start(
                     next_agent=None,
                     git_checkpoint=config.git_checkpoint,
                 ),
+                session_id,
             )
             server = start_ollama_server(root / STATE_DIR / "ollama.log")
             if server is None and not ollama_running():
                 typer.secho(
                     "Could not start Ollama. Try: ollama serve", fg=typer.colors.RED, err=True
                 )
+                end_session(root, session_id)
                 raise typer.Exit(1)
             if via_codex:
                 typer.secho(
@@ -480,6 +510,10 @@ def start(
             f"Opening {name}{where}. Exit it normally (/exit) to come back here.\n",
             fg=typer.colors.GREEN,
         )
+        # The agent passes its environment on to the hooks it runs, so they find this
+        # session's own state file even when another session is open in the same project.
+        previous_env = os.environ.get(SESSION_ENV)
+        os.environ[SESSION_ENV] = session_id
         try:
             code = _run_agent(argv, root)
         except FileNotFoundError as exc:
@@ -488,14 +522,19 @@ def start(
         except KeyboardInterrupt:
             code = 130
         finally:
+            if previous_env is None:
+                os.environ.pop(SESSION_ENV, None)
+            else:
+                os.environ[SESSION_ENV] = previous_env
+            end_session(root, session_id)
             if name == "ollama":
                 stop_ollama_server(server)  # only stops a server this session started
         audit.record("session_end", provider=name, exit_code=code)
 
         # Default behaviour after every session: save a checkpoint (free, no tokens).
         sha = (
-            store.checkpoint_turn(f"chore(codebaton): end of {name} session")
-            if (config.git_checkpoint)
+            guarded_checkpoint(root, f"chore(codebaton): end of {name} session", session_id)
+            if config.git_checkpoint
             else None
         )
         changed = _session_summary(store, start_sha)
@@ -508,7 +547,7 @@ def start(
                     + "\n".join(f"- {line.strip()}" for line in changed)
                     + "\n"
                 )
-            sha = store.checkpoint_turn("chore(codebaton): handoff note") or sha
+            sha = guarded_checkpoint(root, "chore(codebaton): handoff note", session_id) or sha
         if sha:
             typer.echo(f"Checkpoint saved: {sha[:12]}")
 
@@ -519,7 +558,7 @@ def start(
         nxt = next_agent(budget.all_usage(), name)
         if over and nxt:
             typer.secho(
-                f"\n{name} reached its threshold ({after.percent:.0f}% / "
+                f"\n{name} reached its threshold{_which_limit(after)} ({after.percent:.0f}% / "
                 f"{after.cap_percent:.0f}%).",
                 fg=typer.colors.YELLOW,
             )
@@ -846,7 +885,6 @@ def status(
     ] = False,
 ) -> None:
     """Usage of each agent vs its threshold, and which one would open next."""
-    _update_notice()
     root = _repo(repo)
     config = _load(root)
     if refresh:
@@ -982,8 +1020,47 @@ def _refresh_claude_usage(root: Path, config: RouterConfig) -> None:
             )
 
 
+# No lookup for these: `update` itself, and quick informational commands.
+NO_UPDATE_COMMANDS = {"update", "help"}
+NO_UPDATE_FLAGS = {"--help", "-h", "--version", "-V"}
+
+
+def _wants_update_notice(argv: list[str]) -> bool:
+    """Decided before the command runs: only in a terminal, and never for `update`, `help`,
+    `--help` or `--version`. The command is the first argument that isn't an option. That
+    is exact because the CLI's only options before a command are flags (`--version`,
+    `--help`); a test fails if one that takes a value is added."""
+    if not sys.stderr.isatty():
+        return False
+    args = argv[1:]
+    command = next((a for a in args if not a.startswith("-")), None)
+    return command not in NO_UPDATE_COMMANDS and not NO_UPDATE_FLAGS.intersection(args)
+
+
+def _print_update_notice(lines: list[str]) -> None:
+    if lines:
+        typer.echo(err=True)
+    for line in lines:
+        typer.secho(line, fg=typer.colors.YELLOW, err=True)
+
+
+def _finish_update_notice(check: update_check.BackgroundCheck | None) -> None:
+    if check is not None:
+        with contextlib.suppress(Exception):  # must never change how a command ends
+            _print_update_notice(check.lines())
+
+
 def main() -> None:
-    app()
+    """Run the CLI; like gh, end a successful command with the update notice if any."""
+    check = update_check.BackgroundCheck() if _wants_update_notice(sys.argv) else None
+    try:
+        app()
+    except SystemExit as done:
+        # Only after a successful finish: not after Ctrl+C or errors.
+        if done.code in (None, 0):
+            _finish_update_notice(check)
+        raise
+    _finish_update_notice(check)  # app() returned normally (non-standalone use)
 
 
 if __name__ == "__main__":
