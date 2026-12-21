@@ -174,7 +174,23 @@ def other_live_sessions(repo: Path, session_id: str | None = None) -> list[str]:
             path.unlink(missing_ok=True)  # its codebaton process is gone: a crashed session
             continue
         agents.append(parts[0] if len(parts) == 3 else sid)
+    _drop_orphaned_legacy(repo)
     return agents
+
+
+def _drop_orphaned_legacy(repo: Path) -> None:
+    """Remove the shared fallback file if the session that wrote it is gone (it crashed
+    before it could clean up)."""
+    owner_file = repo / ".codebaton" / LEGACY_OWNER_FILE
+    try:
+        owner = owner_file.read_text(encoding="utf-8").strip()
+    except OSError:
+        return
+    parts = owner.rsplit("-", 2)
+    pid_text = parts[1] if len(parts) == 3 else ""
+    if pid_text.isascii() and pid_text.isdigit() and not _pid_alive(int(pid_text)):
+        session_path(repo, LEGACY_SESSION).unlink(missing_ok=True)
+        owner_file.unlink(missing_ok=True)
 
 
 def refresh_threshold(

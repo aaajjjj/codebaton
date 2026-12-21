@@ -308,3 +308,11 @@ def test_odd_pids_in_session_names_never_crash(git_repo: Path) -> None:
         save_session(git_repo, state, sid)
     assert other_live_sessions(git_repo) == []  # zero / oversized pids count as gone
     assert not list((git_repo / ".codebaton" / "sessions").glob("*.json"))
+
+
+def test_fallback_file_of_a_crashed_session_is_removed(git_repo: Path) -> None:
+    state = SessionState(agent="codex", cap=50, warn_margin=5, next_agent=None)
+    claim_legacy_session(git_repo, state, "codex-999999999-aaaaaa")  # its process is gone
+    other_live_sessions(git_repo)
+    assert not session_path(git_repo, LEGACY_SESSION).exists()
+    assert not (git_repo / ".codebaton" / "session.owner").exists()
