@@ -277,3 +277,18 @@ def test_other_live_sessions_lists_open_ones_and_removes_crashed(git_repo: Path)
     assert not session_path(git_repo, dead).exists()
     end_session(git_repo, live)
     assert other_live_sessions(git_repo, mine) == []
+
+
+def test_end_session_keeps_a_fallback_file_owned_by_an_older_session(git_repo: Path) -> None:
+    legacy = session_path(git_repo, LEGACY_SESSION)
+    old = SessionState(agent="codex", cap=50, warn_margin=5, next_agent=None)  # no owner
+    save_session(git_repo, old, LEGACY_SESSION)
+    end_session(git_repo, "claude_code-1-aaaaaa")
+    assert legacy.exists()  # a 0.2 session still relies on it
+    mine = SessionState(
+        agent="claude_code", cap=50, warn_margin=5, next_agent=None, owner="claude_code-1-aaaaaa"
+    )
+    save_session(git_repo, mine, LEGACY_SESSION)
+    end_session(git_repo, "claude_code-1-aaaaaa")
+    assert not legacy.exists()
+    assert not list((git_repo / ".codebaton").rglob("*.tmp"))

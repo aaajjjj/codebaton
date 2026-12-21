@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import sys
 import time
+from dataclasses import replace
 from pathlib import Path
 from typing import Annotated
 
@@ -312,7 +313,8 @@ def _save_session_state(root: Path, state: SessionState, session_id: str) -> Non
     """This session's own file, plus the shared legacy file as a fallback for hooks that
     don't receive CODEBATON_SESSION (there the last session opened wins, as before)."""
     save_session(root, state, session_id)
-    save_session(root, state, LEGACY_SESSION)
+    with contextlib.suppress(OSError):  # the fallback must never stop a session opening
+        save_session(root, replace(state, owner=session_id), LEGACY_SESSION)
 
 
 def _head(repo: Path) -> str | None:

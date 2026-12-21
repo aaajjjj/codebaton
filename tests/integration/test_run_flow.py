@@ -485,6 +485,8 @@ def test_start_gives_the_agent_its_own_session_and_cleans_up(
         sid = os.environ[SESSION_ENV]  # what the agent passes on to its hooks
         seen.append(sid)
         assert session_path(cwd, sid).exists() and sid != other
+        fallback = json.loads((cwd / ".codebaton" / "session.json").read_text("utf-8"))
+        assert fallback["agent"] == "claude_code" and fallback["owner"] == sid
         return 0
 
     monkeypatch.setattr("codebaton.cli._run_agent", fake_agent)
@@ -495,10 +497,7 @@ def test_start_gives_the_agent_its_own_session_and_cleans_up(
     assert not session_path(git_repo, seen[0]).exists()  # removed when the session ended
     assert session_path(git_repo, other).exists()  # the other session is untouched
     legacy = git_repo / ".codebaton" / "session.json"  # fallback for hooks without the env
-    assert json.loads(legacy.read_text(encoding="utf-8"))["agent"] == "claude_code"
-    # Kept while the other session is open; removed once the last session ends.
-    from codebaton.hooks import end_session
+    # The session that wrote the fallback last removed it when it ended...
+    assert not legacy.exists() or json.loads(legacy.read_text("utf-8"))["owner"] != seen[0]
 
-    end_session(git_repo, other)
-    assert not legacy.exists()
     assert SESSION_ENV not in os.environ

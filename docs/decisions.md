@@ -426,13 +426,17 @@ every later command retry, and a slow network delays the notice by an hour, not 
 **D-055 One state file per session.** Each launch gets an id (`<agent>-<pid>-<random>`) and
 its own `.codebaton/sessions/<id>.json`. The id reaches the hooks through the
 `CODEBATON_SESSION` environment variable, which Claude Code and Codex pass on to the
-commands they run, so hook command lines stay unchanged. Before this, one shared
+commands they run, so hook command lines stay unchanged (verified 2026-12-20 with a real
+run of each: Claude Code 2.1.351's Stop hook and codex-cli 0.179.0's `notify` program both
+received it). Before this, one shared
 `session.json` per project meant a second session (a Codex one opened while a Claude one was
 running) overwrote the first's state: Claude's status line said "Codex · next: Claude". The
 file is removed when the session ends; files whose codebaton process is gone are cleaned up
 at the next start. The shared `session.json` is still written as a fallback for hooks that
-don't get the variable, and read by sessions opened with older versions; it is removed when
-the last open session ends. A crashed session is detected by its codebaton process id, so a
+don't get the variable, and read by sessions opened with older versions. It records which
+session wrote it last and is removed when that session ends, never while a session from an
+older version (no owner recorded) may still need it. Writes use a per-process temp file,
+so two sessions starting at once can't collide. A crashed session is detected by its codebaton process id, so a
 reused id can rarely show a false "another session is open" warning. Checkpoints are
 not per-session (git can't tell which agent changed a file), so codebaton warns when another
 session is open in the same project.

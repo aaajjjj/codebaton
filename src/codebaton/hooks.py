@@ -78,6 +78,7 @@ class SessionState:
     warned: bool = False  # handoff already requested this session
     over_notified: bool = False  # "over threshold" already announced (Codex)
     config_mtime: float | None = None  # settings file version the threshold was read from
+    owner: str | None = None  # session id that wrote the shared fallback file (None: older)
 
 
 def label(name: str | None) -> str:
@@ -107,9 +108,12 @@ def session_path(repo: Path, session_id: str | None = None) -> Path:
 def save_session(repo: Path, state: SessionState, session_id: str | None = None) -> None:
     path = session_path(repo, session_id)
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(f"{path.name}.tmp")
-    tmp.write_text(json.dumps(asdict(state)), encoding="utf-8")
-    os.replace(tmp, path)
+    tmp = path.with_name(f"{path.name}.{os.getpid()}.tmp")  # per process: sessions may race
+    try:
+        tmp.write_text(json.dumps(asdict(state)), encoding="utf-8")
+        os.replace(tmp, path)
+    finally:
+        tmp.unlink(missing_ok=True)
 
 
 def load_session(repo: Path, session_id: str | None = None) -> SessionState | None:
@@ -122,11 +126,16 @@ def load_session(repo: Path, session_id: str | None = None) -> SessionState | No
 
 
 def end_session(repo: Path, session_id: str) -> None:
-    """Remove a finished session's state file, and the shared fallback file once no other
-    session is open (so hooks without CODEBATON_SESSION never read a finished session)."""
+    """Remove a finished session's state file, and the shared fallback file if this session
+    wrote it last (a session opened by an older version owns it otherwise and still needs it)."""
     session_path(repo, session_id).unlink(missing_ok=True)
-    if not other_live_sessions(repo, session_id):
-        session_path(repo, LEGACY_SESSION).unlink(missing_ok=True)
+    legacy = session_path(repo, LEGACY_SESSION)
+    try:
+        owner = json.loads(legacy.read_text(encoding="utf-8")).get("owner")
+    except (OSError, ValueError, AttributeError):
+        return
+    if owner == session_id:
+        legacy.unlink(missing_ok=True)
 
 
 def _pid_alive(pid: int) -> bool:
