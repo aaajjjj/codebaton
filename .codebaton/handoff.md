@@ -33,7 +33,7 @@ work going when an agent nears its threshold. Personal use first; open source / 
 - PR #15 (open): update notice at the end of commands, like gh; Claude review fixes applied.
 
 ## Next
-- Owner: merge Release PR #3 (0.2.0) and the passing Dependabot PRs; then
+- Owner: merge PR #15 (update notice at end), then Release PR #3 (0.2.0); then
   `venv/bin/pip install --upgrade codebaton` in ai_fundamental_learning.
 - Ideas, not scheduled: use Kaseban/baton at hand-over; Gemini CLI provider; desktop
   notification at 80%; `codebaton doctor`; menu-bar widget; milestone 2 (quality gates).
