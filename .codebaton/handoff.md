@@ -36,6 +36,8 @@ work going when an agent nears its threshold. Personal use first; open source / 
 ## Next
 - Owner: merge PR #15 (update notice at end), then Release PR #3 (0.2.0); then
   `venv/bin/pip install --upgrade codebaton` in ai_fundamental_learning.
+- Follow-up PR: per-session checkpoint baselines (two open sessions can still commit each
+  other's edits); carry over-threshold windows on ProviderUsage instead of parsing notes.
 - Ideas, not scheduled: use Kaseban/baton at hand-over; Gemini CLI provider; desktop
   notification at 80%; `codebaton doctor`; menu-bar widget; milestone 2 (quality gates).
 
