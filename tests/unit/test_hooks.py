@@ -6,18 +6,25 @@ import json
 import subprocess
 from pathlib import Path
 
+import pytest
+
 from codebaton.core.handoff import HandoffStore
 from codebaton.core.usage_cache import UsageCache
 from codebaton.hooks import (
+    LEGACY_SESSION,
     RED,
     RESET,
+    SESSION_ENV,
     YELLOW,
     SessionState,
     claude_stop,
     codex_notify,
+    end_session,
     load_session,
     main,
+    other_live_sessions,
     save_session,
+    session_path,
     statusline,
     wrap_up_reason,
 )
@@ -226,3 +233,47 @@ def test_threshold_edits_apply_to_an_open_session(git_repo: Path) -> None:
     config.write_text("providers: [oops", "utf-8")  # half-saved file: keep the last good value
     state = load_session(git_repo)
     assert state is not None and state.cap == 48
+
+
+# --- one state file per session --------------------------------------------------------------
+
+
+def test_two_sessions_in_one_repo_keep_their_own_status_line(
+    git_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A Codex session opened later must not take over a running Claude session's state."""
+    claude = SessionState(agent="claude_code", cap=50, warn_margin=5, next_agent="codex")
+    codex = SessionState(agent="codex", cap=50, warn_margin=5, next_agent="claude_code")
+    save_session(git_repo, claude, "claude_code-111-aaaaaa")
+    save_session(git_repo, codex, "codex-222-bbbbbb")
+    cache = UsageCache(git_repo / "cache.json")
+    monkeypatch.setenv(SESSION_ENV, "claude_code-111-aaaaaa")
+    assert statusline(git_repo, status_json(31), cache).startswith("baton · Claude ·")
+    monkeypatch.setenv(SESSION_ENV, "codex-222-bbbbbb")
+    state = load_session(git_repo)
+    assert state is not None and state.agent == "codex"
+
+
+def test_session_id_from_env_is_validated(git_repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv(SESSION_ENV, "../../etc/passwd")
+    assert session_path(git_repo).name == "session.json"  # unsafe id: legacy shared file
+    monkeypatch.delenv(SESSION_ENV)
+    assert session_path(git_repo).name == "session.json"  # sessions opened by older versions
+    assert session_path(git_repo, "codex-1-abcdef").parent.name == "sessions"
+    monkeypatch.setenv(SESSION_ENV, "codex-1-abcdef")
+    assert session_path(git_repo, LEGACY_SESSION).name == "session.json"  # explicit
+
+
+def test_other_live_sessions_lists_open_ones_and_removes_crashed(git_repo: Path) -> None:
+    import os
+
+    state = SessionState(agent="codex", cap=50, warn_margin=5, next_agent=None)
+    live = f"codex-{os.getpid()}-aaaaaa"  # this test process: alive
+    dead = "claude_code-999999999-bbbbbb"  # no such process: a crashed session
+    mine = f"claude_code-{os.getpid()}-cccccc"
+    for sid in (live, dead, mine):
+        save_session(git_repo, state, sid)
+    assert other_live_sessions(git_repo, mine) == ["codex"]
+    assert not session_path(git_repo, dead).exists()
+    end_session(git_repo, live)
+    assert other_live_sessions(git_repo, mine) == []

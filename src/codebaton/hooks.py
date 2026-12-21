@@ -19,15 +19,22 @@ small commands run inside the session, so routing still works:
     Git checkpoint, then reads Codex's usage from its logs and, near/over the threshold,
     shows a desktop notification (Codex has no way to inject text into its own UI).
 
-Each command reads ``.codebaton/session.json``, written by the router when it opens the
-session, so hooks know the agent, threshold and next agent. When the settings file changes
-during a session, the threshold is re-read from it (only then, so hooks stay fast).
+Each command reads its session's state file, written by the router when it opens the
+session, so hooks know the agent, threshold and next agent. Every session has its own file,
+``.codebaton/sessions/<id>.json``; the id reaches the hooks through the ``CODEBATON_SESSION``
+environment variable, which the agent passes on to the commands it runs. Without it (a
+session opened by codebaton 0.1/0.2), the shared ``.codebaton/session.json`` is used.
+When the settings file changes during a session, the threshold is re-read from it (only
+then, so hooks stay fast).
 Hooks must never break the agent's session: every failure is swallowed.
 """
 
 from __future__ import annotations
 
 import json
+import os
+import re
+import secrets
 import subprocess
 import sys
 from dataclasses import asdict, dataclass
@@ -42,7 +49,11 @@ from codebaton.plugins.base import UsageWindow
 from codebaton.plugins.usage.cached import CachedUsageReader
 from codebaton.plugins.usage.codex_logs import CodexLogsReader
 
-SESSION_FILE = "session.json"
+SESSION_FILE = "session.json"  # used only by sessions opened before per-session state
+SESSIONS_DIR = "sessions"
+LEGACY_SESSION = "legacy"  # pass as session_id to address the shared session.json explicitly
+SESSION_ENV = "CODEBATON_SESSION"
+_SESSION_ID = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 RED, YELLOW, RESET = "\033[1;31m", "\033[33m", "\033[0m"
 LABELS = {"claude_code": "Claude", "codex": "Codex", "ollama": "Ollama"}
 
@@ -73,26 +84,79 @@ def label(name: str | None) -> str:
     return LABELS.get(name or "", name or "none")
 
 
-def session_path(repo: Path) -> Path:
+def new_session_id(agent: str) -> str:
+    """Unique per launch; starts with the agent and the codebaton process id."""
+    return f"{agent}-{os.getpid()}-{secrets.token_hex(3)}"
+
+
+def current_session_id() -> str | None:
+    value = os.environ.get(SESSION_ENV, "")
+    return value if _SESSION_ID.match(value) else None
+
+
+def session_path(repo: Path, session_id: str | None = None) -> Path:
+    """This session's state file; the shared legacy file when no id is known."""
+    if session_id == LEGACY_SESSION:
+        return repo / ".codebaton" / SESSION_FILE
+    sid = session_id or current_session_id()
+    if sid and _SESSION_ID.match(sid):
+        return repo / ".codebaton" / SESSIONS_DIR / f"{sid}.json"
     return repo / ".codebaton" / SESSION_FILE
 
 
-def save_session(repo: Path, state: SessionState) -> None:
-    path = session_path(repo)
+def save_session(repo: Path, state: SessionState, session_id: str | None = None) -> None:
+    path = session_path(repo, session_id)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(asdict(state)), encoding="utf-8")
+    tmp = path.with_name(f"{path.name}.tmp")
+    tmp.write_text(json.dumps(asdict(state)), encoding="utf-8")
+    os.replace(tmp, path)
 
 
-def load_session(repo: Path) -> SessionState | None:
+def load_session(repo: Path, session_id: str | None = None) -> SessionState | None:
     try:
-        data = json.loads(session_path(repo).read_text(encoding="utf-8"))
+        data = json.loads(session_path(repo, session_id).read_text(encoding="utf-8"))
         state = SessionState(**data)
     except (OSError, ValueError, TypeError):
         return None
-    return refresh_threshold(repo, state)
+    return refresh_threshold(repo, state, session_id)
 
 
-def refresh_threshold(repo: Path, state: SessionState) -> SessionState:
+def end_session(repo: Path, session_id: str) -> None:
+    """Remove a finished session's state file."""
+    session_path(repo, session_id).unlink(missing_ok=True)
+
+
+def _pid_alive(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:  # exists, owned by someone else
+        return True
+    except OSError:
+        return False
+    return True
+
+
+def other_live_sessions(repo: Path, session_id: str | None = None) -> list[str]:
+    """Agents of other codebaton sessions still open in this repo (stale files are removed)."""
+    folder = repo / ".codebaton" / SESSIONS_DIR
+    agents: list[str] = []
+    for path in sorted(folder.glob("*.json")) if folder.is_dir() else []:
+        sid = path.stem
+        if sid == session_id:
+            continue
+        parts = sid.rsplit("-", 2)
+        if len(parts) == 3 and parts[1].isdigit() and not _pid_alive(int(parts[1])):
+            path.unlink(missing_ok=True)  # its codebaton process is gone: a crashed session
+            continue
+        agents.append(parts[0] if len(parts) == 3 else sid)
+    return agents
+
+
+def refresh_threshold(
+    repo: Path, state: SessionState, session_id: str | None = None
+) -> SessionState:
     """Pick up threshold edits made while the session is open (org policy still applies)."""
     path = ProjectFiles(repo).config
     try:
@@ -115,7 +179,7 @@ def refresh_threshold(repo: Path, state: SessionState) -> SessionState:
             state.cap = provider.cap_percent
     state.warn_margin = config.warn_margin_percent
     state.config_mtime = mtime
-    save_session(repo, state)
+    save_session(repo, state, session_id)
     return state
 
 

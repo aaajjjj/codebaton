@@ -422,3 +422,15 @@ command shows it). No lookup at all for `update`, `help`, `--help`, `--version`,
 output is not a terminal. Cache writes are atomic and the attempt is recorded before the
 lookup (fresh for one hour until PyPI answers), so a command that ends first doesn't make
 every later command retry, and a slow network delays the notice by an hour, not a day.
+
+**D-055 One state file per session.** Each launch gets an id (`<agent>-<pid>-<random>`) and
+its own `.codebaton/sessions/<id>.json`. The id reaches the hooks through the
+`CODEBATON_SESSION` environment variable, which Claude Code and Codex pass on to the
+commands they run, so hook command lines stay unchanged. Before this, one shared
+`session.json` per project meant a second session (a Codex one opened while a Claude one was
+running) overwrote the first's state: Claude's status line said "Codex · next: Claude". The
+file is removed when the session ends; files whose codebaton process is gone are cleaned up
+at the next start. The shared `session.json` is still written as a fallback for hooks that
+don't get the variable, and read by sessions opened with older versions. Checkpoints are
+not per-session (git can't tell which agent changed a file), so codebaton warns when another
+session is open in the same project.

@@ -462,3 +462,38 @@ def test_every_start_outside_git_warns_about_checkpoints(
     with (tmp_path / ".codebaton" / "config.yaml").open("a", encoding="utf-8") as fh:
         fh.write("git_checkpoint: false\n")
     assert "no checkpoints" not in CliRunner().invoke(app, use).output
+
+
+def test_start_gives_the_agent_its_own_session_and_cleans_up(
+    git_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import os
+
+    from codebaton.hooks import SESSION_ENV, SessionState, save_session, session_path
+
+    _start_repo(git_repo, claude_percent=10)
+    _no_extras(monkeypatch)
+    monkeypatch.delenv(SESSION_ENV, raising=False)
+    # A Codex session already open in this project (its codebaton process is alive).
+    other = f"codex-{os.getpid()}-ffffff"
+    save_session(
+        git_repo, SessionState(agent="codex", cap=50, warn_margin=5, next_agent=None), other
+    )
+    seen: list[str] = []
+
+    def fake_agent(argv: list[str], cwd: Path) -> int:
+        sid = os.environ[SESSION_ENV]  # what the agent passes on to its hooks
+        seen.append(sid)
+        assert session_path(cwd, sid).exists() and sid != other
+        return 0
+
+    monkeypatch.setattr("codebaton.cli._run_agent", fake_agent)
+    result = CliRunner().invoke(app, ["start", "--agent", "claude_code", "--repo", str(git_repo)])
+    assert result.exit_code == 0, result.output
+    assert "Another codebaton session (Codex) is open" in result.output
+    assert seen and seen[0].startswith("claude_code-")
+    assert not session_path(git_repo, seen[0]).exists()  # removed when the session ended
+    assert session_path(git_repo, other).exists()  # the other session is untouched
+    legacy = git_repo / ".codebaton" / "session.json"  # fallback for hooks without the env
+    assert json.loads(legacy.read_text(encoding="utf-8"))["agent"] == "claude_code"
+    assert SESSION_ENV not in os.environ

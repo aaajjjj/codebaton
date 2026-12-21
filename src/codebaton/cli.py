@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import os
 import shlex
 import shutil
 import subprocess
@@ -35,7 +36,16 @@ from codebaton.core.policy import terminal_confirm
 from codebaton.core.router import Orchestrator, select_provider
 from codebaton.core.usage_cache import UsageCache
 from codebaton.discovery import codex_tiers, discover_codex_models
-from codebaton.hooks import SessionState, save_session
+from codebaton.hooks import (
+    LEGACY_SESSION,
+    SESSION_ENV,
+    SessionState,
+    end_session,
+    label,
+    new_session_id,
+    other_live_sessions,
+    save_session,
+)
 from codebaton.launcher import (
     MenuOption,
     build_menu,
@@ -298,6 +308,13 @@ def _run_agent(argv: list[str], cwd: Path) -> int:
     return subprocess.run(argv, cwd=cwd, check=False).returncode
 
 
+def _save_session_state(root: Path, state: SessionState, session_id: str) -> None:
+    """This session's own file, plus the shared legacy file as a fallback for hooks that
+    don't receive CODEBATON_SESSION (there the last session opened wins, as before)."""
+    save_session(root, state, session_id)
+    save_session(root, state, LEGACY_SESSION)
+
+
 def _head(repo: Path) -> str | None:
     if not (repo / ".git").exists():
         return None
@@ -390,8 +407,17 @@ def start(
 
         name = choice.key
         nxt = next_agent(usages, name) if name in known else None
+        session_id = new_session_id(name)
+        others = other_live_sessions(root, session_id)
+        if others:
+            typer.secho(
+                f"Another codebaton session ({', '.join(label(a) for a in others)}) is open in "
+                "this project. Each keeps its own status line, but a checkpoint from either "
+                "can include the other's edits; one session per project is safest.",
+                fg=typer.colors.YELLOW,
+            )
         if name in known:
-            save_session(
+            _save_session_state(
                 root,
                 SessionState(
                     agent=name,
@@ -400,6 +426,7 @@ def start(
                     next_agent=nxt,
                     git_checkpoint=config.git_checkpoint,
                 ),
+                session_id,
             )
             budget.record_run(name)
         native, effort = (
@@ -418,7 +445,7 @@ def start(
             )
             if not _memory_check(local, ollama_models_gb().get(local)):
                 raise typer.Exit(0)
-            save_session(
+            _save_session_state(
                 root,
                 SessionState(
                     agent="ollama",
@@ -427,6 +454,7 @@ def start(
                     next_agent=None,
                     git_checkpoint=config.git_checkpoint,
                 ),
+                session_id,
             )
             server = start_ollama_server(root / STATE_DIR / "ollama.log")
             if server is None and not ollama_running():
@@ -472,6 +500,10 @@ def start(
             f"Opening {name}{where}. Exit it normally (/exit) to come back here.\n",
             fg=typer.colors.GREEN,
         )
+        # The agent passes its environment on to the hooks it runs, so they find this
+        # session's own state file even when another session is open in the same project.
+        previous_env = os.environ.get(SESSION_ENV)
+        os.environ[SESSION_ENV] = session_id
         try:
             code = _run_agent(argv, root)
         except FileNotFoundError as exc:
@@ -480,6 +512,11 @@ def start(
         except KeyboardInterrupt:
             code = 130
         finally:
+            if previous_env is None:
+                os.environ.pop(SESSION_ENV, None)
+            else:
+                os.environ[SESSION_ENV] = previous_env
+            end_session(root, session_id)
             if name == "ollama":
                 stop_ollama_server(server)  # only stops a server this session started
         audit.record("session_end", provider=name, exit_code=code)

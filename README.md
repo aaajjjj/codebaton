@@ -177,6 +177,9 @@ usual.
 | Not a git repo | status line ends with `· no checkpoints` | warning at start |
 
 Changing a threshold in the config applies to an open session from the next reply.
+Each session keeps its own state, so a Claude and a Codex session open in the same project
+each show their own status line. codebaton warns when you open a second one, because a
+checkpoint from either can include the other's edits.
 
 ## Configuration
 

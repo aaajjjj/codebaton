@@ -30,14 +30,12 @@ work going when an agent nears its threshold. Personal use first; open source / 
 - 0.2 committed and pushed (2026-12-17); CI fixed for bot PRs and CodeQL version skew;
   README comparison now names other hand-over tools and says the switch needs `/exit`.
 
-- PR #15 (open): update notice at the end of commands, like gh; Claude review fixes applied.
+- PR #15 (open): update notice at the end of commands, like gh; plus per-session state files
+  so two sessions in one repo no longer share a status line (D-055).
 
 ## Next
 - Owner: merge PR #15 (update notice at end), then Release PR #3 (0.2.0); then
   `venv/bin/pip install --upgrade codebaton` in ai_fundamental_learning.
-- Bug (next PR): two sessions in one repo share .codebaton/session.json, so a later Codex
-  session overwrote a running Claude session's status line and checkpointed its files.
-  Fix: per-session state (keyed by agent/session id).
 - Ideas, not scheduled: use Kaseban/baton at hand-over; Gemini CLI provider; desktop
   notification at 80%; `codebaton doctor`; menu-bar widget; milestone 2 (quality gates).
 

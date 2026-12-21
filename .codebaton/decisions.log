@@ -9,3 +9,4 @@
 2026-12-17 claude: CI fixes: CodeQL steps pinned together (+ Dependabot group), Claude review skips bot PRs; README comparison rewritten to name real hand-over tools and state the /exit limit.
 2026-12-17 claude: Dependabot quieted: monthly, one grouped PR per ecosystem (security updates unaffected).
 2026-12-17 claude: update notice now printed at the end of any command (background lookup), like gh.
+2026-12-20 claude: per-session state files (.codebaton/sessions/<id>.json via CODEBATON_SESSION); warn when another session is open (D-055).
