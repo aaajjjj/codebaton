@@ -66,10 +66,12 @@ def test_statusline_levels_and_cache(git_repo: Path) -> None:
     assert statusline(git_repo, status_json(31), cache) == (
         "baton · Claude · 5h 31% · wk 19% / 50% · next: Codex"
     )
-    assert statusline(git_repo, status_json(47), cache).endswith(f"{YELLOW}near threshold{RESET}")
+    assert statusline(git_repo, status_json(47), cache).endswith(
+        f"{YELLOW}5h near threshold{RESET}"
+    )
     # Usage first, then the action, kept short so it fits a narrow terminal.
     assert statusline(git_repo, status_json(52), cache) == (
-        f"baton · Claude · 5h 52% · wk 19% / 50% · {RED}⚠ /exit → Codex{RESET}"
+        f"baton · Claude · 5h 52% · wk 19% / 50% · {RED}⚠ 5h limit: /exit → Codex{RESET}"
     )
     saved = cache.load("claude_code")
     assert saved is not None and saved[1]["short"] == UsageWindow(52.0, FAR_FUTURE)
@@ -120,7 +122,10 @@ def test_stop_hook_over_threshold_tells_user_to_exit(git_repo: Path) -> None:
     claude_session(git_repo)
     out = claude_stop(git_repo, "{}", cache_at(git_repo, 55))
     assert out["decision"] == "block"  # first time: handoff, and...
-    assert "over its threshold (55% / 50%). Type /exit to switch to Codex" in out["systemMessage"]
+    assert (
+        "over its threshold on the 5-hour limit (55% / 50%). Type /exit to switch to Codex"
+        in out["systemMessage"]
+    )
     again = claude_stop(git_repo, "{}", cache_at(git_repo, 56))
     assert "decision" not in again and "systemMessage" in again  # keeps reminding
 
@@ -220,14 +225,14 @@ def test_threshold_edits_apply_to_an_open_session(git_repo: Path) -> None:
     claude_session(git_repo)
     cache = UsageCache(git_repo / "cache.json")
     assert statusline(git_repo, status_json(49, 10), cache).endswith(
-        f"/ 50% · {YELLOW}near threshold{RESET}"
+        f"/ 50% · {YELLOW}5h near threshold{RESET}"
     )
     config.write_text(
         CONFIG.format(cap=48),
         "utf-8",
     )
     assert statusline(git_repo, status_json(49, 10), cache).endswith(
-        f"/ 48% · {RED}⚠ /exit → Codex{RESET}"
+        f"/ 48% · {RED}⚠ 5h limit: /exit → Codex{RESET}"
     )
     state = load_session(git_repo)
     assert state is not None and state.cap == 48
@@ -316,3 +321,11 @@ def test_fallback_file_of_a_crashed_session_is_removed(git_repo: Path) -> None:
     other_live_sessions(git_repo)
     assert not session_path(git_repo, LEGACY_SESSION).exists()
     assert not (git_repo / ".codebaton" / "session.owner").exists()
+
+
+def test_statusline_names_the_weekly_limit(git_repo: Path) -> None:
+    claude_session(git_repo)
+    out = statusline(git_repo, status_json(20, week=61), UsageCache(git_repo / "c.json"))
+    assert out.endswith(f"{RED}⚠ weekly limit: /exit → Codex{RESET}")
+    both = statusline(git_repo, status_json(70, week=61), UsageCache(git_repo / "c.json"))
+    assert f"{RED}⚠ 5h and weekly limits: /exit → Codex{RESET}" in both

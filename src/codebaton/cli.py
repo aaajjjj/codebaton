@@ -308,6 +308,21 @@ def _run_agent(argv: list[str], cwd: Path) -> int:
     return subprocess.run(argv, cwd=cwd, check=False).returncode
 
 
+def _which_limit(usage: ProviderUsage) -> str:
+    """' on the 5-hour limit' / ' on the weekly limit', read from the usage note."""
+    import re
+
+    names = {"5h": "5-hour", "week": "weekly"}
+    over = [
+        names[m.group(1)]
+        for m in re.finditer(r"\b(5h|week) (\d+(?:\.\d+)?)%", usage.note)
+        if float(m.group(2)) >= usage.cap_percent
+    ]
+    if not over:
+        return ""
+    return " on the " + " and ".join(over) + (" limits" if len(over) > 1 else " limit")
+
+
 def _save_session_state(root: Path, state: SessionState, session_id: str) -> None:
     """This session's own file, plus the shared legacy file as a fallback for hooks that
     don't receive CODEBATON_SESSION (there the last session opened wins, as before)."""
@@ -399,7 +414,7 @@ def start(
             and not usage.under_cap
             and takeover_from is None
             and not typer.confirm(
-                f"{choice.key} is over its threshold ({usage.percent:.0f}% / "
+                f"{choice.key} is over its threshold{_which_limit(usage)} ({usage.percent:.0f}% / "
                 f"{usage.cap_percent:.0f}%). Use it anyway?",
                 default=False,
             )
@@ -550,7 +565,7 @@ def start(
         nxt = next_agent(budget.all_usage(), name)
         if over and nxt:
             typer.secho(
-                f"\n{name} reached its threshold ({after.percent:.0f}% / "
+                f"\n{name} reached its threshold{_which_limit(after)} ({after.percent:.0f}% / "
                 f"{after.cap_percent:.0f}%).",
                 fg=typer.colors.YELLOW,
             )

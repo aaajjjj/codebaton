@@ -277,7 +277,7 @@ def test_start_opens_claude_then_hands_over_to_codex(
     result = CliRunner().invoke(app, ["start", "--repo", str(git_repo)], input="\n\n")
     assert result.exit_code == 0, result.output
     assert "claude_code   30.0% used / 50% threshold" in result.output
-    assert "claude_code reached its threshold (56% / 50%)" in result.output
+    assert "claude_code reached its threshold on the 5-hour limit (56% / 50%)" in result.output
     claude_argv, codex_argv = launched
     assert claude_argv[0] == "claude" and "--settings" in claude_argv
     assert codex_argv[:3] == ["codex", "-C", str(git_repo)]

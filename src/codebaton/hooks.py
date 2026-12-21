@@ -82,6 +82,19 @@ class SessionState:
     config_mtime: float | None = None  # settings file version the threshold was read from
 
 
+WINDOW_NAMES = {"short": "5-hour", "long": "weekly"}
+SHORT_WINDOW_NAMES = {"short": "5h", "long": "weekly"}
+
+
+def over_windows(windows: dict[str, UsageWindow], cap: float, short: bool = False) -> str:
+    """Which limit is past the threshold: '5-hour limit', 'weekly limit' or both."""
+    names = SHORT_WINDOW_NAMES if short else WINDOW_NAMES
+    over = [names[k] for k in ("short", "long") if k in windows and windows[k].percent >= cap]
+    if not over:
+        return ""
+    return " and ".join(over) + (" limits" if len(over) > 1 else " limit")
+
+
 def label(name: str | None) -> str:
     return LABELS.get(name or "", name or "none")
 
@@ -274,10 +287,15 @@ def statusline(repo: Path, raw: str, cache: UsageCache | None = None) -> str:
     # Short on purpose: the action must still fit in a narrow terminal. Claude Code renders
     # ANSI colours in the status line: red over the threshold, yellow near it.
     if percent >= state.cap:
-        action = f"⚠ /exit → {label(state.next_agent)}" if state.next_agent else "⚠ over"
+        which = over_windows(windows, state.cap, short=True) or "threshold"
+        action = (
+            f"⚠ {which}: /exit → {label(state.next_agent)}" if state.next_agent else (f"⚠ {which}")
+        )
         text += f" · {RED}{action}{RESET}"
     elif percent >= state.cap - state.warn_margin:
-        text += f" · {YELLOW}near threshold{RESET}"
+        near = over_windows(windows, state.cap - state.warn_margin, short=True)
+        near = near.removesuffix(" limits").removesuffix(" limit")
+        text += f" · {YELLOW}{near + ' ' if near else ''}near threshold{RESET}"
     elif state.next_agent:
         text += f" · next: {label(state.next_agent)}"
     return text + tail
@@ -314,8 +332,11 @@ def claude_stop(repo: Path, raw: str, cache: UsageCache | None = None) -> dict[s
         audit.record("wrap_up", provider=state.agent, percent=reading.percent)
         out = {"decision": "block", "reason": wrap_up_reason(repo)}
     if reading.percent >= state.cap:
+        cached = (cache or UsageCache()).load(state.agent)
+        which = over_windows(cached[1], state.cap) if cached else ""
         where = (
-            f"{label(state.agent)} is over its threshold "
+            f"{label(state.agent)} is over its threshold"
+            f"{' on the ' + which if which else ''} "
             f"({reading.percent:.0f}% / {state.cap:.0f}%)"
         )
         if state.next_agent:

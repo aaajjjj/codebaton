@@ -172,8 +172,8 @@ usual.
 |---|---|---|
 | Live usage | status line: `baton · Claude · 5h 31% · wk 18% / 50% · next: Codex` | Codex's own `/status` |
 | After every reply | git checkpoint if files changed | git checkpoint if files changed |
-| Near the threshold | status line turns yellow; Claude is asked once to update the handoff notes | desktop notification |
-| Over the threshold | status line `… / 50% · ⚠ /exit → Codex` in red, plus a message in the chat | desktop notification |
+| Near the threshold | status line shows `5h near threshold` in yellow; Claude is asked once to update the handoff notes | desktop notification |
+| Over the threshold | status line `… / 50% · ⚠ 5h limit: /exit → Codex` in red (or `weekly limit`), plus a message in the chat | desktop notification |
 | Not a git repo | status line ends with `· no checkpoints` | warning at start |
 
 Changing a threshold in the config applies to an open session from the next reply.

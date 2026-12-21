@@ -10,3 +10,4 @@
 2026-12-17 claude: Dependabot quieted: monthly, one grouped PR per ecosystem (security updates unaffected).
 2026-12-17 claude: update notice now printed at the end of any command (background lookup), like gh.
 2026-12-20 claude: per-session state files (.codebaton/sessions/<id>.json via CODEBATON_SESSION); warn when another session is open (D-055).
+2026-12-20 claude: threshold messages name the window (5h / weekly limit).
