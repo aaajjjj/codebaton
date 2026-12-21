@@ -274,11 +274,11 @@ def statusline(repo: Path, raw: str, cache: UsageCache | None = None) -> str:
             cache.save(state.agent, windows)
     tail = " · no checkpoints" if _no_checkpoints(repo, state) else ""
     if not windows:
-        return f"baton · {label(state.agent)} usage n/a / {state.cap:.0f}%{tail}"
+        return f"codebaton · {label(state.agent)} usage n/a / {state.cap:.0f}%{tail}"
     five = windows.get("short")
     week = windows.get("long")
     percent = max(w.percent for w in windows.values())
-    parts = [f"baton · {label(state.agent)}"]
+    parts = [f"codebaton · {label(state.agent)}"]
     if five:
         parts.append(f"5h {five.percent:.0f}%")
     if week:

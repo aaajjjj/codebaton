@@ -57,10 +57,10 @@ def scenes(d: Path) -> list[list[tuple]]:
             (
                 "slow",
                 [
-                    ("baton · Claude · 5h 31% · wk 23% / 50% · next: Codex", GREEN),
-                    ("baton · Claude · 5h 47% · wk 23% / 50% · near threshold", YELLOW),
+                    ("codebaton · Claude · 5h 31% · wk 23% / 50% · next: Codex", GREEN),
+                    ("codebaton · Claude · 5h 47% · wk 23% / 50% · near threshold", YELLOW),
                     (
-                        "baton · Claude · 5h 52% · wk 23% / 50% · ⚠ /exit → Codex",
+                        "codebaton · Claude · 5h 52% · wk 23% / 50% · ⚠ /exit → Codex",
                         RED,
                     ),
                 ],

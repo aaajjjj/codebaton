@@ -64,14 +64,14 @@ def test_statusline_levels_and_cache(git_repo: Path) -> None:
     claude_session(git_repo)
     cache = UsageCache(git_repo / "cache.json")
     assert statusline(git_repo, status_json(31), cache) == (
-        "baton · Claude · 5h 31% · wk 19% / 50% · next: Codex"
+        "codebaton · Claude · 5h 31% · wk 19% / 50% · next: Codex"
     )
     assert statusline(git_repo, status_json(47), cache).endswith(
         f"{YELLOW}5h near threshold{RESET}"
     )
     # Usage first, then the action, kept short so it fits a narrow terminal.
     assert statusline(git_repo, status_json(52), cache) == (
-        f"baton · Claude · 5h 52% · wk 19% / 50% · {RED}⚠ 5h limit: /exit → Codex{RESET}"
+        f"codebaton · Claude · 5h 52% · wk 19% / 50% · {RED}⚠ 5h limit: /exit → Codex{RESET}"
     )
     saved = cache.load("claude_code")
     assert saved is not None and saved[1]["short"] == UsageWindow(52.0, FAR_FUTURE)
@@ -254,7 +254,7 @@ def test_two_sessions_in_one_repo_keep_their_own_status_line(
     save_session(git_repo, codex, "codex-222-bbbbbb")
     cache = UsageCache(git_repo / "cache.json")
     monkeypatch.setenv(SESSION_ENV, "claude_code-111-aaaaaa")
-    assert statusline(git_repo, status_json(31), cache).startswith("baton · Claude ·")
+    assert statusline(git_repo, status_json(31), cache).startswith("codebaton · Claude ·")
     monkeypatch.setenv(SESSION_ENV, "codex-222-bbbbbb")
     state = load_session(git_repo)
     assert state is not None and state.agent == "codex"
