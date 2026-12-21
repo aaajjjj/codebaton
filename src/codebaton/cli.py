@@ -1035,6 +1035,12 @@ def _print_update_notice(lines: list[str]) -> None:
         typer.secho(line, fg=typer.colors.YELLOW, err=True)
 
 
+def _finish_update_notice(check: update_check.BackgroundCheck | None) -> None:
+    if check is not None:
+        with contextlib.suppress(Exception):  # must never change how a command ends
+            _print_update_notice(check.lines())
+
+
 def main() -> None:
     """Run the CLI; like gh, end a successful command with the update notice if any."""
     check = update_check.BackgroundCheck() if _wants_update_notice(sys.argv) else None
@@ -1042,11 +1048,10 @@ def main() -> None:
         app()
     except SystemExit as done:
         # Only after a successful finish: not after Ctrl+C or errors.
-        if check is not None and done.code in (None, 0):
-            # The notice must never change how a command ends.
-            with contextlib.suppress(Exception):
-                _print_update_notice(check.lines())
+        if done.code in (None, 0):
+            _finish_update_notice(check)
         raise
+    _finish_update_notice(check)  # app() returned normally (non-standalone use)
 
 
 if __name__ == "__main__":

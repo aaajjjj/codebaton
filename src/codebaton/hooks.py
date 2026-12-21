@@ -139,13 +139,13 @@ def end_session(repo: Path, session_id: str) -> None:
 
 
 def _pid_alive(pid: int) -> bool:
+    if pid <= 0:  # 0 would address the whole process group
+        return False
     try:
         os.kill(pid, 0)
-    except ProcessLookupError:
-        return False
     except PermissionError:  # exists, owned by someone else
         return True
-    except OSError:
+    except (OSError, OverflowError, ValueError):  # gone, or not a real pid
         return False
     return True
 
@@ -159,7 +159,8 @@ def other_live_sessions(repo: Path, session_id: str | None = None) -> list[str]:
         if sid == session_id:
             continue
         parts = sid.rsplit("-", 2)
-        if len(parts) == 3 and parts[1].isdigit() and not _pid_alive(int(parts[1])):
+        pid_text = parts[1] if len(parts) == 3 else ""
+        if pid_text.isascii() and pid_text.isdigit() and not _pid_alive(int(pid_text)):
             path.unlink(missing_ok=True)  # its codebaton process is gone: a crashed session
             continue
         agents.append(parts[0] if len(parts) == 3 else sid)

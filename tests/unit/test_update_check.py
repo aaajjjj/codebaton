@@ -273,3 +273,13 @@ def test_stale_temp_files_from_killed_writes_are_removed(
     os.utime(old, (0, 0))
     latest_version(now=1000.0, fetch=lambda: "0.2.0")
     assert not old.exists() and fresh.exists()
+
+
+def test_failed_first_lookup_is_retried_after_an_hour(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("CODEBATON_HOME", str(tmp_path))
+    assert latest_version(now=1000.0, fetch=lambda: None) is None  # offline on first run
+    calls: list[int] = []
+    assert latest_version(now=1000.0 + 3700, fetch=lambda: calls.append(1) or "0.2.0") == "0.2.0"
+    assert calls == [1]  # not silenced for a day

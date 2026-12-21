@@ -130,7 +130,9 @@ def latest_version(now: float | None = None, fetch: object = None) -> str | None
     # can never suggest a downgrade.
     _write_cache(path, now - CHECK_EVERY + RETRY_AFTER, previous)
     latest = fetch() if callable(fetch) else _fetch_latest()
-    _write_cache(path, now, latest or previous)
+    if latest:
+        _write_cache(path, now, latest)  # a real answer: good for a day
+    # else: keep the hour-long placeholder, so a failed lookup is retried in an hour
     return latest or previous
 
 

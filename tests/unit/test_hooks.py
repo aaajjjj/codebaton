@@ -292,3 +292,11 @@ def test_end_session_keeps_a_fallback_file_owned_by_an_older_session(git_repo: P
     end_session(git_repo, "claude_code-1-aaaaaa")
     assert not legacy.exists()
     assert not list((git_repo / ".codebaton").rglob("*.tmp"))
+
+
+def test_odd_pids_in_session_names_never_crash(git_repo: Path) -> None:
+    state = SessionState(agent="codex", cap=50, warn_margin=5, next_agent=None)
+    for sid in ("codex-0-aaaaaa", f"codex-{10**30}-bbbbbb"):
+        save_session(git_repo, state, sid)
+    assert other_live_sessions(git_repo) == []  # zero / oversized pids count as gone
+    assert not list((git_repo / ".codebaton" / "sessions").glob("*.json"))

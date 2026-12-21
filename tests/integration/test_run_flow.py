@@ -497,7 +497,6 @@ def test_start_gives_the_agent_its_own_session_and_cleans_up(
     assert not session_path(git_repo, seen[0]).exists()  # removed when the session ended
     assert session_path(git_repo, other).exists()  # the other session is untouched
     legacy = git_repo / ".codebaton" / "session.json"  # fallback for hooks without the env
-    # The session that wrote the fallback last removed it when it ended...
-    assert not legacy.exists() or json.loads(legacy.read_text("utf-8"))["owner"] != seen[0]
+    assert not legacy.exists()  # this session wrote the fallback last, so it removed it
 
     assert SESSION_ENV not in os.environ
