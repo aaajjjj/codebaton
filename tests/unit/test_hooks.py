@@ -248,14 +248,16 @@ def test_two_sessions_in_one_repo_keep_their_own_status_line(
     git_repo: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A Codex session opened later must not take over a running Claude session's state."""
+    import os
+
     claude = SessionState(agent="claude_code", cap=50, warn_margin=5, next_agent="codex")
     codex = SessionState(agent="codex", cap=50, warn_margin=5, next_agent="claude_code")
-    save_session(git_repo, claude, "claude_code-111-aaaaaa")
-    save_session(git_repo, codex, "codex-222-bbbbbb")
+    save_session(git_repo, claude, f"claude_code-{os.getpid()}-aaaaaa")
+    save_session(git_repo, codex, f"codex-{os.getpid()}-bbbbbb")
     cache = UsageCache(git_repo / "cache.json")
-    monkeypatch.setenv(SESSION_ENV, "claude_code-111-aaaaaa")
+    monkeypatch.setenv(SESSION_ENV, f"claude_code-{os.getpid()}-aaaaaa")
     assert statusline(git_repo, status_json(31), cache).startswith("codebaton · Claude ·")
-    monkeypatch.setenv(SESSION_ENV, "codex-222-bbbbbb")
+    monkeypatch.setenv(SESSION_ENV, f"codex-{os.getpid()}-bbbbbb")
     state = load_session(git_repo)
     assert state is not None and state.agent == "codex"
 
